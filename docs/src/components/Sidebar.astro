@@ -1,0 +1,83 @@
+---
+import MobileMenuFooter from '@astrojs/starlight/components/MobileMenuFooter.astro';
+import SidebarPersister from '@astrojs/starlight/components/SidebarPersister.astro';
+import SidebarSublist from '@astrojs/starlight/components/SidebarSublist.astro';
+import Search from '@astrojs/starlight/components/Search.astro';
+import config from 'virtual:starlight/user-config';
+
+const { sidebar } = Astro.locals.starlightRoute;
+const shouldRenderSearch =
+	config.pagefind || config.components.Search !== '@astrojs/starlight/components/Search.astro';
+---
+
+{shouldRenderSearch && (
+	<div class="sidebar-search">
+		<Search />
+	</div>
+)}
+
+<SidebarPersister>
+	<SidebarSublist sublist={sidebar} />
+</SidebarPersister>
+
+<div class="md:sl-hidden">
+	<MobileMenuFooter />
+</div>
+
+<style>
+	.sidebar-search {
+		padding-bottom: 0.75rem;
+		margin-bottom: 0.5rem;
+	}
+
+	.sidebar-search :global(button[data-open-modal]) {
+		width: 100% !important;
+		max-width: 100% !important;
+		border: 1px solid var(--sl-color-gray-5) !important;
+		border-radius: 0.375rem !important;
+		padding: 0.45rem 0.75rem !important;
+		background-color: var(--sl-color-bg-inline-code) !important;
+		color: var(--sl-color-gray-2) !important;
+		font-size: var(--sl-text-sm) !important;
+		display: flex !important;
+		align-items: center !important;
+		justify-content: space-between !important;
+		gap: 0.5rem !important;
+		cursor: pointer !important;
+		height: 2.25rem !important;
+	}
+
+	.sidebar-search :global(button[data-open-modal]:hover) {
+		border-color: var(--sl-color-gray-3) !important;
+		color: var(--sl-color-white) !important;
+	}
+
+	.sidebar-search :global(button[data-open-modal] .sl-hidden.md\:sl-block) {
+		display: block !important;
+		flex-grow: 1 !important;
+		text-align: left !important;
+	}
+
+	/* Outer kbd container */
+	.sidebar-search :global(button[data-open-modal] > kbd) {
+		display: inline-flex !important;
+		align-items: center !important;
+		gap: 0.2rem !important;
+		border: 1px solid var(--sl-color-gray-5) !important;
+		border-radius: 0.25rem !important;
+		padding: 0.1rem 0.35rem !important;
+		font-size: 0.7rem !important;
+		background-color: var(--sl-color-gray-6) !important;
+		color: var(--sl-color-gray-2) !important;
+	}
+
+	/* Remove nested inner boxes from individual keys */
+	.sidebar-search :global(button[data-open-modal] > kbd kbd) {
+		border: none !important;
+		background: transparent !important;
+		padding: 0 !important;
+		border-radius: 0 !important;
+		box-shadow: none !important;
+		color: inherit !important;
+	}
+</style>

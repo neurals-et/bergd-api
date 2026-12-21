@@ -1,0 +1,186 @@
+---
+title: POST /api/banks/verify
+description: Verify a bank account holder name for CBE internal accounts or EthSwitch external banks.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import ProviderSupport from '../../../../components/ProviderSupport.astro';
+
+<ProviderSupport providers={['telebirr', 'cbe']} />
+
+Verify an account holder's registered name before sending funds. Works with both **CBE** and **Telebirr** caller tokens:
+
+- **CBE token (internal CBE account):** Omit `bankCode` (or pass `"CBE"`) with a 13-digit account number starting with `1000` to look up the holder name, category, currency, and transferability.
+- **CBE token (external bank):** Pass `bankCode` (from [`GET /api/banks`](/reference/api/banks)) and `accountNo` to look up via EthSwitch.
+- **Telebirr token (EthSwitch):** Pass `bankCode` (or `shortCode`, e.g. `"0003"` or `"CBE"`) and `accountNo`. For 13-digit CBE account numbers, `bankCode` defaults to `"0003"` when omitted.
+
+**Auth:** Caller token with `bank` scope (`Authorization: Bearer bgd_...`).
+
+<Tabs>
+  <TabItem label="cURL (CBE Internal)">
+    ```bash
+    curl -s -X POST http://localhost:3889/api/banks/verify \
+      -H "Authorization: Bearer bgd_live_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "accountNo": "1000987654321"
+      }'
+    ```
+  </TabItem>
+  <TabItem label="cURL (External Bank)">
+    ```bash
+    curl -s -X POST http://localhost:3889/api/banks/verify \
+      -H "Authorization: Bearer bgd_live_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "bankCode": "AWASH",
+        "accountNo": "0132049102"
+      }'
+    ```
+  </TabItem>
+  <TabItem label="Node.js">
+    ```javascript
+    const res = await fetch('http://localhost:3889/api/banks/verify', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer bgd_live_...',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        bankCode: 'AWASH',
+        accountNo: '0132049102'
+      })
+    });
+    const data = await res.json();
+    console.log(data);
+    ```
+  </TabItem>
+  <TabItem label="Python">
+    ```python
+    import requests
+
+    headers = {'Authorization': 'Bearer bgd_live_...'}
+    payload = {
+        'bankCode': 'AWASH',
+        'accountNo': '0132049102'
+    }
+    res = requests.post('http://localhost:3889/api/banks/verify', headers=headers, json=payload)
+    print(res.json())
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```go
+    package main
+
+    import (
+        "bytes"
+        "encoding/json"
+        "fmt"
+        "io"
+        "net/http"
+    )
+
+    func main() {
+        payload := map[string]string{
+            "bankCode":  "AWASH",
+            "accountNo": "0132049102",
+        }
+        body, _ := json.Marshal(payload)
+        req, _ := http.NewRequest("POST", "http://localhost:3889/api/banks/verify", bytes.NewBuffer(body))
+        req.Header.Set("Authorization", "Bearer bgd_live_...")
+        req.Header.Set("Content-Type", "application/json")
+        client := &http.Client{}
+        resp, _ := client.Do(req)
+        defer resp.Body.Close()
+        data, _ := io.ReadAll(resp.Body)
+        fmt.Println(string(data))
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## Request Parameters
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `accountNo` | `string` | Yes | Destination account number (aliases: `accountNumber`, `account`) |
+| `bankCode` | `string` | Conditional | Bank code or Telebirr `shortCode` from [`GET /api/banks`](/reference/api/banks) (alias: `bankShortCode`). Optional for 13-digit CBE accounts |
+
+## Response
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `success` | `boolean` | `true` when account verification succeeded |
+| `status` | `number` | HTTP status code (`200`) |
+| `code` | `string` | Machine status code (`"OK"`) |
+| `message` | `string` | `"CBE account verified"` or `"External bank account verified"` |
+| `data` | [BankVerification](/response#bankverification) | Verified account holder details |
+
+### Response Examples
+
+<Tabs>
+  <TabItem label="CBE Internal Account">
+    ```json
+    {
+      "success": true,
+      "status": 200,
+      "code": "OK",
+      "message": "CBE account verified",
+      "data": {
+        "provider": "cbe",
+        "accountNo": "1000987654321",
+        "holderName": "Tigist Haile",
+        "category": "Saving Account",
+        "currency": "ETB",
+        "active": true
+      }
+    }
+    ```
+  </TabItem>
+  <TabItem label="External Bank (CBE or Telebirr)">
+    ```json
+    {
+      "success": true,
+      "status": 200,
+      "code": "OK",
+      "message": "External bank account verified",
+      "data": {
+        "provider": "telebirr",
+        "bankCode": "0005",
+        "accountNo": "0132049102",
+        "holderName": "Abebe Kebede",
+        "category": "EXTERNAL_BANK",
+        "active": true
+      }
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## Direct CBE Lookup (Raw Response)
+
+For CBE caller tokens that only have the `read` scope and want the unmodified CBE gateway payload (including `accountCategory`, `accountCategoryCode`, `accountCategoryShortName`, `accountCategoryDescription`, and `currencyCode`), call the CBE-specific lookup route:
+
+```bash
+curl -s http://localhost:3889/api/cbe/accounts/lookup/1000987654321 \
+  -H "Authorization: Bearer bgd_live_..."
+```
+
+Telebirr does not provide a standalone phone-only lookup endpoint; use [`POST /api/money/quote`](/reference/api/money-quote) to resolve a Telebirr wallet holder name and fee.
+
+---
+
+## Status Codes
+
+| Status | Code | Description |
+| --- | --- | --- |
+| `200 OK` | `OK` | Account holder verified |
+| `400 Bad Request` | `INVALID_ACCOUNT` | `accountNo` is missing or empty |
+| `400 Bad Request` | `INVALID_BANK` | `bankCode` is required for non-CBE destinations |
+| `401 Unauthorized` | `AUTH_REQUIRED` / `UNAUTHORIZED` | Missing or invalid Bearer token |
+| `401 Unauthorized` | `ACCOUNT_NOT_LINKED` | Caller token is not bound to a bank account |
+| `403 Forbidden` | `SCOPE_REQUIRED` | Token lacks the `bank` scope (`read` for `/api/cbe/accounts/lookup/:acc`) |
+| `404 Not Found` | `HOLDER_UNKNOWN` | EthSwitch could not resolve an account holder name |
+| `429 Too Many Requests` | `RATE_LIMIT_EXCEEDED` | Per-minute API call quota exceeded |
+| `502 Bad Gateway` | `UPSTREAM_ERROR` | Upstream gateway returned an error |
+| `504 Gateway Timeout` | `UPSTREAM_TIMEOUT` | Upstream gateway did not reply within the timeout window |

@@ -1,0 +1,99 @@
+---
+title: Security & Architecture
+description: Comprehensive security architecture, credential custody, and wire cryptography in Bergd API.
+---
+
+`bergd-api` implements an enterprise-grade, defense-in-depth security model designed specifically for financial transactions and self-hosted mobile banking engines.
+
+---
+
+## Architecture Overview
+
+The platform separates responsibilities into three distinct operational boundaries:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ 1. Application Layer (Client Applications)                  │
+│    - Authenticates via scoped Bearer tokens (bgd_...)       │
+│    - Has zero visibility into raw bank PINs or accounts     │
+└──────────────────────────────┬──────────────────────────────┘
+                               │ HTTPS / Scoped REST
+┌──────────────────────────────▼──────────────────────────────┐
+│ 2. Bergd API Gateway Core                                   │
+│    - Constant-time token SHA-256 hash matching & scopes     │
+│    - 1 Token = 1 Bank Account tenant isolation              │
+│    - Fixed-window rate limiter per caller token             │
+│    - AES-256-GCM Vault: dual-key wallet PIN custody         │
+│    - Smart destination auto-routing heuristic               │
+└──────────────────────────────┬──────────────────────────────┘
+                               │ Wire Cryptography / TLS
+┌──────────────────────────────▼──────────────────────────────┐
+│ 3. Upstream Banking Infrastructure                          │
+│    - Telebirr: RSA-OAEP + RSA-PKCS#1 + HMAC-SHA256          │
+│    - CBE: Bearer JWT + E2E Handshake + Device Fingerprint   │
+│    - EthSwitch: National interbank clearing network         │
+└─────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 1. Authentication & Access Control
+
+### Scoped Caller Tokens (`Authorization: Bearer bgd_...`)
+- In Bergd API, **1 Token = 1 Bank Account**. Every `/api/*` endpoint requires a scoped, expiring, revocable caller token, either generated on the server CLI (`npm run auth`) or issued over HTTP only after full bank verification (PIN + SMS OTP, plus passphrase for CBE).
+- Credentials are verified against their SHA-256 hash using `crypto.timingSafeEqual` to prevent timing side-channel attacks.
+- Client applications never touch raw bank PINs, device tokens, or other accounts' sessions.
+
+### Token Storage Security
+- Plaintext tokens (`bgd_...`) are returned **only once** upon generation.
+- The server stores only the cryptographic **SHA-256 hash** of the token in `config.json`.
+- A compromised configuration file cannot be used to reverse caller tokens.
+
+### Fine-Grained Scopes
+Every route enforces specific scope requirements:
+- `read`: Balances, bank directories, transaction history.
+- `send`: Outgoing P2P transfers and internal CBE transfers.
+- `receive`: Payment requests and polling.
+- `bank`: Interbank transfers and EthSwitch recipient verification.
+- `raw`: Gateway pass-through for custom AppCube `v1/*` requests (when explicitly granted).
+
+---
+
+## 2. Encrypted PIN Custody at Rest
+
+When a wallet PIN is saved (via `npm run auth`, `/api/telebirr/session/pin`, or `/otp/verify` with `pin`), Bergd never stores it in plaintext. Instead, it encrypts the PIN with **AES-256-GCM** into `config.json` (`pinEnc`):
+
+1. **With `BERGD_WALLET_SECRET` set (recommended for production)**:
+   - Derives a 32-byte key via **HKDF-SHA256** from **both** the caller's plaintext `bgd_...` token (`SHA-256(token)`) and `BERGD_WALLET_SECRET` (`SHA-256(secret)`) with a random 16-byte salt.
+   - Neither leaking `config.json` + `.env` **nor** leaking `config.json` + `bgd_...` is enough to recover the raw PIN offline; an attacker needs all three.
+   - Rotating the caller token or `BERGD_WALLET_SECRET` requires re-saving the PIN once.
+2. **Without `BERGD_WALLET_SECRET` (out-of-the-box default)**:
+   - Derives the AES-256-GCM key via **HKDF-SHA256** from the caller's `bgd_...` token and a random 16-byte salt.
+   - Disk leaks of `config.json` alone cannot decrypt the PIN because `config.json` stores only `SHA-256(token)`.
+
+---
+
+## 3. Upstream Wire Cryptography
+
+All communication with upstream banking gateways uses the exact cryptographic wire protocols produced by the official mobile banking apps.
+
+### Telebirr Super-App Gateway (`:38443`)
+- **HMAC-SHA256 Payload Signatures**: Every request payload is hashed and signed with HMAC-SHA256 using a fresh, single-use random 64-character hexadecimal key (`strB`).
+- **RSA-OAEP Key Exchange**: The random signing key (`strB`) is encrypted using 2048-bit RSA-OAEP (SHA-1) with the gateway's public sign key and passed in the `Authorization` header.
+- **RSA-PKCS#1 PIN Encryption**: PINs and sensitive fields are encrypted per call with RSA-PKCS#1 v1.5 using a dynamic timestamp and random salt (`PIN + timestamp + "03" + random4`).
+
+### Commercial Bank of Ethiopia (CBE) Mobile Banking (`mb.cbe.com.et`)
+- **Bearer JWT Lifecycle**: Tokens are exchanged over TLS and verified per call.
+- **Device Fingerprinting**: Every request includes standardized hardware headers (`X-App-Id`, `X-App-Platform`, `X-App-Version`, `X-App-Device`, `X-App-Device-Id`).
+- **Two-Factor Authentication**: Separate tokens for SMS OTP verification (`tfaToken`).
+
+---
+
+## 4. Network & Operational Defenses
+
+- **Localhost Binding**: By default, the server binds strictly to `127.0.0.1`. All protected `/api/*` routes fail closed (`401 AUTH_REQUIRED`) without a valid `bgd_...` caller token (only `GET /`, `GET /health`, and unauthenticated bank-verified signup steps are open), and binding to a public interface warns if `BERGD_WALLET_SECRET` is unset.
+- **Fixed-Window Rate Limiting**: Request buckets track usage per caller token. Exceeded limits return `429 Too Many Requests` with a `Retry-After` header.
+- **Reverse Proxy Support**: With `BERGD_TRUST_PROXY=1` configured, rate limits stay scoped per caller token.
+- **CORS Allow-List**: Configurable origin controls with support for `Authorization`, `X-Caller-Token`, `X-Provider`, and `X-Account` headers.
+- **Sensitive Data Masking**: All phone numbers (`2519***3344`) and session tokens (`bgd_***1234`) are masked in logs and health check outputs.
+- **Financial Idempotency & Safety**: Amounts are strictly validated as positive finite numbers with 2 decimal places. A `504 UPSTREAM_TIMEOUT` indicates network disruption; callers check `/api/history` before retrying to prevent double spending.

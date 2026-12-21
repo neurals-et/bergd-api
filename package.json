@@ -1,0 +1,25 @@
+{
+  "name": "bergd-api",
+  "version": "2.0.0",
+  "description": "Universal Ethiopian Banking & Mobile Money REST API (Telebirr & Commercial Bank of Ethiopia CBE) with zero runtime dependencies",
+  "type": "module",
+  "main": "index.js",
+  "bin": {
+    "bergd-api": "./index.js",
+    "bergd-auth": "./bin/auth.js"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "auth": "node bin/auth.js",
+    "cli": "node bin/auth.js",
+    "dev": "node --watch index.js",
+    "test": "node --test test/**/*.test.js",
+    "docs": "npm --prefix docs run dev",
+    "docs:build": "npm --prefix docs run build",
+    "docs:start": "npm --prefix docs run start"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

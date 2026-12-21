@@ -1,0 +1,188 @@
+---
+title: POST /api/money/quote
+description: Get a transfer quote and recipient name verification.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import ProviderSupport from '../../../../components/ProviderSupport.astro';
+
+<ProviderSupport providers={['telebirr', 'cbe']} />
+
+Verify recipient details and calculate fees before sending funds. The gateway automatically detects the recipient account type.
+
+**Auth:** Caller token with `send` scope (`Authorization: Bearer bgd_...`).
+
+<Tabs>
+  <TabItem label="cURL (CBE Account)">
+    ```bash
+    curl -s -X POST http://localhost:3889/api/money/quote \
+      -H "Authorization: Bearer bgd_live_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "to": "1000987654321",
+        "amount": "100.00"
+      }'
+    ```
+  </TabItem>
+  <TabItem label="cURL (Telebirr Wallet)">
+    ```bash
+    curl -s -X POST http://localhost:3889/api/money/quote \
+      -H "Authorization: Bearer bgd_live_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "to": "0911223344",
+        "amount": "100.00"
+      }'
+    ```
+  </TabItem>
+  <TabItem label="Node.js">
+    ```javascript
+    const res = await fetch('http://localhost:3889/api/money/quote', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer bgd_live_...',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        to: '1000987654321',
+        amount: '100.00'
+      })
+    });
+    const quote = await res.json();
+    console.log(quote);
+    ```
+  </TabItem>
+  <TabItem label="Python">
+    ```python
+    import requests
+
+    headers = {'Authorization': 'Bearer bgd_live_...'}
+    payload = {
+        'to': '1000987654321',
+        'amount': '100.00'
+    }
+    res = requests.post('http://localhost:3889/api/money/quote', headers=headers, json=payload)
+    print(res.json())
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```go
+    package main
+
+    import (
+        "bytes"
+        "encoding/json"
+        "fmt"
+        "io"
+        "net/http"
+    )
+
+    func main() {
+        payload := map[string]string{
+            "to":     "1000987654321",
+            "amount": "100.00",
+        }
+        body, _ := json.Marshal(payload)
+        req, _ := http.NewRequest("POST", "http://localhost:3889/api/money/quote", bytes.NewBuffer(body))
+        req.Header.Set("Authorization", "Bearer bgd_live_...")
+        req.Header.Set("Content-Type", "application/json")
+        client := &http.Client{}
+        resp, _ := client.Do(req)
+        defer resp.Body.Close()
+        data, _ := io.ReadAll(resp.Body)
+        fmt.Println(string(data))
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## Request Parameters
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `to` | `string` | Yes | Recipient account number (13 digits for CBE) or mobile number (Telebirr) (aliases: `toAccount`, `receiver`) |
+| `amount` | `string` | No | Transfer amount in ETB (defaults to `"1.00"` on Telebirr when omitted) |
+| `from` | `string` | No | Source account number or phone override (alias: `account`) |
+| `bankCode` | `string` | No | Target bank code for interbank account verification (alias: `bank`) |
+
+## Response
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `success` | `boolean` | `true` when recipient quote succeeded |
+| `status` | `number` | HTTP status code (`200`) |
+| `code` | `string` | Machine status code (`"OK"`) |
+| `message` | `string` | Outcome confirmation message |
+| `data` | [TransferQuote](/response#transferquote) | Recipient verification and fee quote |
+
+### Response Examples
+
+<Tabs>
+  <TabItem label="Commercial Bank of Ethiopia (CBE)">
+    ```json
+    {
+      "success": true,
+      "status": 200,
+      "code": "OK",
+      "message": "CBE recipient verified",
+      "data": {
+        "provider": "cbe",
+        "account": "1000123456789",
+        "to": "1000987654321",
+        "recipientName": "Tigist Haile",
+        "category": "Saving Account",
+        "amount": "100.00",
+        "fee": "0.00",
+        "total": "100.00",
+        "currency": "ETB",
+        "bankCode": null,
+        "transferType": "INTERNAL_A2A",
+        "prepayId": null
+      }
+    }
+    ```
+  </TabItem>
+  <TabItem label="Telebirr Mobile Money">
+    ```json
+    {
+      "success": true,
+      "status": 200,
+      "code": "OK",
+      "message": "Recipient verified",
+      "data": {
+        "provider": "telebirr",
+        "account": "251911223344",
+        "to": "251912345678",
+        "recipientName": "Abebe Kebede",
+        "category": "WALLET",
+        "amount": "100.00",
+        "fee": "1.00",
+        "total": "101.00",
+        "currency": "ETB",
+        "bankCode": null,
+        "transferType": "P2P",
+        "prepayId": "074a4316529638a43457f768059326fe13c0000"
+      }
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+---
+
+## Status Codes
+
+| Status | Code | Description |
+| --- | --- | --- |
+| `200 OK` | `OK` | Recipient name and transfer fee resolved successfully |
+| `400 Bad Request` | `INVALID_AMOUNT` | Amount is negative, zero, or non-numeric |
+| `400 Bad Request` | `INVALID_PHONE` | Recipient phone number invalid |
+| `400 Bad Request` | `INVALID_ACCOUNT` | Recipient bank account number format invalid |
+| `400 Bad Request` | `INVALID_BANK` | Bank code missing for external account verification |
+| `401 Unauthorized` | `AUTH_REQUIRED` / `UNAUTHORIZED` | Missing or invalid Bearer token |
+| `401 Unauthorized` | `ACCOUNT_NOT_LINKED` | Caller token not bound to a bank account |
+| `403 Forbidden` | `SCOPE_REQUIRED` | Token lacks the `send` permission scope |
+| `404 Not Found` | `HOLDER_UNKNOWN` | Recipient account number could not be found at destination bank |
+| `429 Too Many Requests` | `RATE_LIMIT_EXCEEDED` | Request rate limit exceeded |
+| `502 Bad Gateway` | `UPSTREAM_ERROR` | Gateway lookup failed or returned an error |
+| `504 Gateway Timeout` | `UPSTREAM_TIMEOUT` | Upstream gateway did not reply within timeout window |

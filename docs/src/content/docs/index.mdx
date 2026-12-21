@@ -1,0 +1,34 @@
+---
+title: bergd-api
+description: Developer REST API platform for Ethiopian Banking & Mobile Money (Telebirr & CBE).
+template: splash
+prev: false
+next: false
+sidebar:
+  hidden: true
+hero:
+  title: bergd-api
+  tagline: Build transfers, quotes, balances, and verification for Telebirr and Commercial Bank of Ethiopia.
+  image:
+    file: ../../assets/logo.svg
+  actions:
+    - text: Get Started
+      link: /introduction
+      icon: right-arrow
+      variant: primary
+---
+
+import { Spotlight } from '../../components/SpotlightNew';
+import { CodeCarousel } from '../../components/CodeCarousel';
+
+<div class="not-content">
+	<Spotlight client:load />
+</div>
+
+<CodeCarousel client:load />
+
+<div class="supported-banks">
+	<span>Supported banks :</span>
+	<img src="/logos/telebirr.svg" alt="Telebirr" width="34" height="34" />
+	<img src="/logos/cbe.svg" alt="Commercial Bank of Ethiopia" width="38" height="38" />
+</div>

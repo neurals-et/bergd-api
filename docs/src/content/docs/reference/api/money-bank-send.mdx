@@ -1,0 +1,158 @@
+---
+title: POST /api/money/bank/send
+description: Execute an interbank transfer via EthSwitch.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import ProviderSupport from '../../../../components/ProviderSupport.astro';
+
+<ProviderSupport providers={['telebirr', 'cbe']} />
+
+Transfer funds to an external Ethiopian commercial bank account through the national EthSwitch clearing network.
+
+**Auth:** Caller token with `bank` scope (`Authorization: Bearer bgd_...`).
+
+<Tabs>
+  <TabItem label="cURL">
+    ```bash
+    curl -s -X POST http://localhost:3889/api/money/bank/send \
+      -H "Authorization: Bearer bgd_live_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "bankCode": "AWASH",
+        "accountNo": "0132049102",
+        "amount": "1500.00",
+        "note": "Supplier payment"
+      }'
+    ```
+  </TabItem>
+  <TabItem label="Node.js">
+    ```javascript
+    const res = await fetch('http://localhost:3889/api/money/bank/send', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer bgd_live_...',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        bankCode: 'AWASH',
+        accountNo: '0132049102',
+        amount: '1500.00',
+        note: 'Supplier payment'
+      })
+    });
+    const data = await res.json();
+    console.log(data);
+    ```
+  </TabItem>
+  <TabItem label="Python">
+    ```python
+    import requests
+
+    headers = {'Authorization': 'Bearer bgd_live_...'}
+    payload = {
+        'bankCode': 'AWASH',
+        'accountNo': '0132049102',
+        'amount': '1500.00',
+        'note': 'Supplier payment'
+    }
+    res = requests.post('http://localhost:3889/api/money/bank/send', headers=headers, json=payload)
+    print(res.json())
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```go
+    package main
+
+    import (
+        "bytes"
+        "encoding/json"
+        "net/http"
+    )
+
+    func main() {
+        payload := map[string]string{
+            "bankCode":  "AWASH",
+            "accountNo": "0132049102",
+            "amount":    "1500.00",
+            "note":      "Supplier payment",
+        }
+        body, _ := json.Marshal(payload)
+        req, _ := http.NewRequest("POST", "http://localhost:3889/api/money/bank/send", bytes.NewBuffer(body))
+        req.Header.Set("Authorization", "Bearer bgd_live_...")
+        req.Header.Set("Content-Type", "application/json")
+        client := &http.Client{}
+        client.Do(req)
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## Request Parameters
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bankCode` | `string` | Yes | Bank identifier code (see [`GET /api/banks`](/reference/api/banks); aliases: `bankShortCode`, `bank`) |
+| `accountNo` | `string` | Yes | Beneficiary bank account number (aliases: `accountNumber`, `toAccount`, `to`) |
+| `amount` | `string` | Yes | Transfer amount in ETB |
+| `from` | `string` | No | Source account number or phone override (aliases: `fromAccount`, `account`). Defaults to the token's primary linked account |
+| `note` | `string` | No | Optional transfer memo/remarks (aliases: `reason`, `remarks`). Sent as `remarks` on CBE interbank transfers |
+| `prepayId` | `string` | No | *Telebirr only*. Optional pre-check order ID from [`POST /api/money/quote`](/reference/api/money-quote) |
+| `holderName` | `string` | No | *Telebirr only*. Optional beneficiary name (auto-resolved via EthSwitch when omitted; CBE does not use `holderName`) |
+
+CBE EthSwitch transfers send `sourceAccountNumber`, `destinationBankCode`, `destinationAccount`, `remarks`, and `amount` upstream. Use [`POST /api/banks/verify`](/reference/api/banks-verify) to verify the recipient's registered name beforehand.
+
+## Response
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `success` | `boolean` | `true` when external transfer was accepted |
+| `status` | `number` | HTTP status code (`200`) |
+| `code` | `string` | Machine status code (`"OK"`) |
+| `message` | `string` | Confirmation message |
+| `data` | [Transfer](/response#transfer) | Interbank transfer record details |
+
+### Response Example
+
+```json
+{
+  "success": true,
+  "status": 200,
+  "code": "OK",
+  "message": "Bank transfer completed",
+  "data": {
+    "provider": "cbe",
+    "from": "1000123456789",
+    "to": "0132049102",
+    "txnId": "ET99881122",
+    "orderRef": "ET99881122",
+    "amount": "1500.00",
+    "fee": "5.00",
+    "total": "1505.00",
+    "currency": "ETB",
+    "bank": "AWASH",
+    "transferType": "EXTERNAL_BANK",
+    "status": "completed",
+    "timestamp": "2026-10-19T10:00:00.000Z"
+  }
+}
+```
+
+---
+
+## Status Codes
+
+| Status | Code | Description |
+| --- | --- | --- |
+| `200 OK` | `OK` | Interbank transfer processed successfully |
+| `400 Bad Request` | `INVALID_BANK` | Target bank code missing or unsupported |
+| `400 Bad Request` | `INVALID_ACCOUNT` | Target bank account number invalid |
+| `400 Bad Request` | `INVALID_AMOUNT` | Transfer amount invalid or negative |
+| `400 Bad Request` | `INVALID_PIN` | Wallet PIN missing or failed decryption |
+| `401 Unauthorized` | `AUTH_REQUIRED` / `UNAUTHORIZED` | Missing or invalid Bearer token |
+| `401 Unauthorized` | `ACCOUNT_NOT_LINKED` | Caller token not bound to a bank account |
+| `403 Forbidden` | `SCOPE_REQUIRED` | Token lacks the `bank` permission scope |
+| `404 Not Found` | `HOLDER_UNKNOWN` | EthSwitch unable to resolve account holder name |
+| `429 Too Many Requests` | `RATE_LIMIT_EXCEEDED` | Request rate limit exceeded |
+| `502 Bad Gateway` | `UPSTREAM_ERROR` | EthSwitch gateway error |
+| `504 Gateway Timeout` | `UPSTREAM_TIMEOUT` | Upstream bank or switch timed out |

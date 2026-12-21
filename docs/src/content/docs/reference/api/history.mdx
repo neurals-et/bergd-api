@@ -1,0 +1,149 @@
+---
+title: GET /api/history
+description: Get transaction history for CBE or Telebirr accounts.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import ProviderSupport from '../../../../components/ProviderSupport.astro';
+
+<ProviderSupport providers={['telebirr', 'cbe']} />
+
+Query transaction activity feed with pagination and filtering.
+
+**Auth:** Caller token with `read` scope (`Authorization: Bearer bgd_...`).
+
+<Tabs>
+  <TabItem label="cURL">
+    ```bash
+    curl -s 'http://localhost:3889/api/history?page=1&count=20' \
+      -H "Authorization: Bearer bgd_live_..."
+    ```
+  </TabItem>
+  <TabItem label="Node.js">
+    ```javascript
+    const res = await fetch('http://localhost:3889/api/history?page=1&count=20', {
+      headers: {
+        'Authorization': 'Bearer bgd_live_...'
+      }
+    });
+    const data = await res.json();
+    console.log(data);
+    ```
+  </TabItem>
+  <TabItem label="Python">
+    ```python
+    import requests
+
+    headers = {'Authorization': 'Bearer bgd_live_...'}
+    res = requests.get(
+        'http://localhost:3889/api/history',
+        params={'page': 1, 'count': 20},
+        headers=headers
+    )
+    print(res.json())
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```go
+    package main
+
+    import (
+        "net/http"
+    )
+
+    func main() {
+        req, _ := http.NewRequest("GET", "http://localhost:3889/api/history?page=1&count=20", nil)
+        req.Header.Set("Authorization", "Bearer bgd_live_...")
+        http.DefaultClient.Do(req)
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## Query Parameters
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `provider` | `string` | Auto | Auto-pinned to the caller token's bound account (`"cbe"` or `"telebirr"`) |
+| `page` | `number` | `1` | Page number |
+| `count` | `number` | `20` | Number of items per page (max `50`) |
+| `category` | `string` | `"all"` | Category filter: `"all"`, `"1"` (transfers), `"0"` (system) |
+| `incomeOnly` | `boolean` | `false` | When `true`, filters only incoming deposits |
+
+## Response
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `success` | `boolean` | `true` when history retrieval succeeded |
+| `status` | `number` | HTTP status code (`200`) |
+| `code` | `string` | Machine status code (`"OK"`) |
+| `message` | `string` | Record count confirmation message |
+| `data` | [HistoryResult](/response#historyresult) | Transaction history feed and pagination |
+
+### Response Example
+
+```json
+{
+  "success": true,
+  "status": 200,
+  "code": "OK",
+  "message": "Found 1 record(s) on page 1",
+  "data": {
+    "provider": "cbe",
+    "page": 1,
+    "count": 20,
+    "countReturned": 1,
+    "records": [
+      {
+        "orderId": "FT99881122",
+        "title": "CBE Transfer",
+        "amount": "500.00 ETB",
+        "currency": "ETB",
+        "counterparty": "Tigist Haile",
+        "timestamp": 1729339200000,
+        "verified": true
+      }
+    ]
+  }
+}
+```
+
+---
+
+## Status Codes
+
+| Status | Code | Description |
+| --- | --- | --- |
+| `200 OK` | `OK` | Transaction history retrieved successfully |
+| `401 Unauthorized` | `AUTH_REQUIRED` / `UNAUTHORIZED` | Missing or invalid Bearer token |
+| `401 Unauthorized` | `ACCOUNT_NOT_LINKED` | Caller token not bound to a bank account |
+| `401 Unauthorized` | `SESSION_REQUIRED` | No active session for provider |
+| `403 Forbidden` | `SCOPE_REQUIRED` | Token lacks the `read` permission scope |
+| `429 Too Many Requests` | `RATE_LIMIT_EXCEEDED` | Request rate limit exceeded |
+| `502 Bad Gateway` | `UPSTREAM_ERROR` | Upstream bank feed error |
+
+---
+
+## Get Transaction Detail (`GET /api/history/:id`)
+
+Fetch details or a public receipt for a single transaction reference. The route enforces provider matching against the caller token (`v2-...`, `mbreciept.cbe.com.et`, `FT`, `ET`, `TXN`, and `CBE` prefixes route to CBE; `HS`, `RM`, and `PO` route to Telebirr). For CBE, `GET /v1/transactions/public/transaction-detail/:id` expects a `mbreciept` receipt token (`v2-...` or `fHCx...`) rather than a raw `FT...` reference.
+
+**Auth:** Caller token with `read` scope (`Authorization: Bearer bgd_...`).
+
+```bash
+curl -s "http://localhost:3889/api/history/v2-hfHCxExampleToken1234" \
+  -H "Authorization: Bearer bgd_live_..."
+```
+
+- **CBE:** Calls the public receipt endpoint and returns the receipt object in `data`.
+- **Telebirr:** Queries `queryTransDetails` for the order/transaction ID and returns the raw gateway details in `data`.
+
+| Status | Code | Description |
+| --- | --- | --- |
+| `200 OK` | `OK` | Receipt or transaction details retrieved |
+| `400 Bad Request` | `INVALID_ID` | Transaction reference is missing |
+| `400 Bad Request` | `PROVIDER_MISMATCH` | Reference prefix belongs to a different provider than the caller token |
+| `401 Unauthorized` | `AUTH_REQUIRED` / `UNAUTHORIZED` | Missing or invalid Bearer token |
+| `403 Forbidden` | `SCOPE_REQUIRED` | Token lacks the `read` permission scope |
+| `502 Bad Gateway` | `UPSTREAM_ERROR` | Upstream gateway error |
+| `504 Gateway Timeout` | `UPSTREAM_TIMEOUT` | Upstream gateway did not reply within timeout window |

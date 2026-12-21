@@ -1,0 +1,18 @@
+# local secrets & runtime config: never commit
+config.json
+.env
+.env.*
+!.env.example
+.claude/
+
+# dependencies & build artifacts
+node_modules/
+docs/node_modules/
+docs/dist/
+docs/.astro/
+docs/node_modules/.vite-*
+coverage/
+
+# logs & OS noise
+*.log
+.DS_Store

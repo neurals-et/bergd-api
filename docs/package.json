@@ -1,0 +1,23 @@
+{
+  "name": "bergd-api-docs",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "start": "astro preview",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/react": "^7.1.0",
+    "@astrojs/starlight": "^0.42.6",
+    "@xyflow/react": "^12.12.0",
+    "astro": "^7.4.0",
+    "js-base64": "^3.9.4",
+    "mermaid": "^12.2.0",
+    "motion": "^14.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

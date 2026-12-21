@@ -1,0 +1,373 @@
+---
+title: Receive & Verify Money
+description: Verify received payments via transaction receipts or incoming history scanning.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import ProviderSupport from '../../../components/ProviderSupport.astro';
+
+`bergd-api` provides two complementary methods to receive and verify customer payments across Ethiopian banking services.
+
+| Method | Primary Endpoint | Supported Providers | Best Used For |
+|---|---|:---:|---|
+| **Receipt Verification** | `POST /api/money/verify` | Telebirr & CBE | Customer pays directly and provides the receipt token/link (`v2-...` / `mbreciept.cbe.com.et/...` for CBE, or `TX...`/`HS...` for Telebirr). |
+| **History Auto-Match** | `POST /api/money/receive` | Telebirr & CBE | Automated background scan of recent incoming deposits matching the expected amount within a timeframe. |
+
+---
+
+## Method 1: Verification by Transaction Receipt
+
+<ProviderSupport providers={['telebirr', 'cbe']} />
+
+When a customer pays directly through their CBE Mobile Banking app or Telebirr app, they receive a receipt share link/token (`https://mbreciept.cbe.com.et/v2-...` or `v2-...` / `fHCx...` for CBE, or `TB...`/`TX...` for Telebirr). CBE's public verification endpoint expects the `mbreciept` share token rather than raw `FT...` references. You can verify that the transaction succeeded and that the amount, payer, and destination match your order.
+
+<Tabs>
+  <TabItem label="cURL">
+    ```bash
+    curl -s -X POST http://localhost:3889/api/money/receive \
+      -H "Authorization: Bearer bgd_live_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "method": "receipt",
+        "txnId": "FT99281729",
+        "amount": "2500.00"
+      }'
+    ```
+  </TabItem>
+  <TabItem label="Node.js">
+    ```javascript
+    const res = await fetch('http://localhost:3889/api/money/receive', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer bgd_live_...',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        method: 'receipt',
+        txnId: 'FT99281729',
+        amount: '2500.00'
+      })
+    });
+    const verification = await res.json();
+    console.log(verification);
+    ```
+  </TabItem>
+  <TabItem label="Python">
+    ```python
+    import requests
+
+    headers = {'Authorization': 'Bearer bgd_live_...'}
+    payload = {
+        'method': 'receipt',
+        'txnId': 'FT99281729',
+        'amount': '2500.00'
+    }
+    res = requests.post('http://localhost:3889/api/money/receive', headers=headers, json=payload)
+    print(res.json())
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```go
+    package main
+
+    import (
+        "bytes"
+        "encoding/json"
+        "fmt"
+        "io"
+        "net/http"
+    )
+
+    func main() {
+        payload := map[string]string{
+            "method": "receipt",
+            "txnId":  "FT99281729",
+            "amount": "2500.00",
+        }
+        body, _ := json.Marshal(payload)
+        req, _ := http.NewRequest("POST", "http://localhost:3889/api/money/receive", bytes.NewBuffer(body))
+        req.Header.Set("Authorization", "Bearer bgd_live_...")
+        req.Header.Set("Content-Type", "application/json")
+        client := &http.Client{}
+        resp, _ := client.Do(req)
+        defer resp.Body.Close()
+        data, _ := io.ReadAll(resp.Body)
+        fmt.Println(string(data))
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+### Quick Verification Shortcut
+
+You can also verify any receipt directly via the `/api/money/verify` alias (or `GET /api/money/verify/:id`, both require `read` scope):
+
+<Tabs>
+  <TabItem label="cURL">
+    ```bash
+    curl -s -X POST http://localhost:3889/api/money/verify \
+      -H "Authorization: Bearer bgd_live_..." \
+      -H "Content-Type: application/json" \
+      -d '{"txnId": "FT99281729"}'
+    ```
+  </TabItem>
+  <TabItem label="Node.js">
+    ```javascript
+    const res = await fetch('http://localhost:3889/api/money/verify', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer bgd_live_...',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ txnId: 'FT99281729' })
+    });
+    const data = await res.json();
+    console.log(data);
+    ```
+  </TabItem>
+  <TabItem label="Python">
+    ```python
+    import requests
+
+    headers = {'Authorization': 'Bearer bgd_live_...'}
+    res = requests.post(
+        'http://localhost:3889/api/money/verify',
+        headers=headers,
+        json={'txnId': 'FT99281729'}
+    )
+    print(res.json())
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```go
+    package main
+
+    import (
+        "bytes"
+        "encoding/json"
+        "fmt"
+        "io"
+        "net/http"
+    )
+
+    func main() {
+        body, _ := json.Marshal(map[string]string{"txnId": "FT99281729"})
+        req, _ := http.NewRequest("POST", "http://localhost:3889/api/money/verify", bytes.NewBuffer(body))
+        req.Header.Set("Authorization", "Bearer bgd_live_...")
+        req.Header.Set("Content-Type", "application/json")
+        client := &http.Client{}
+        resp, _ := client.Do(req)
+        defer resp.Body.Close()
+        data, _ := io.ReadAll(resp.Body)
+        fmt.Println(string(data))
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+### Response
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `success` | `boolean` | `true` when verification request was processed |
+| `status` | `number` | HTTP status code (`200`) |
+| `code` | `string` | Machine status code (`"OK"`) |
+| `message` | `string` | Verification confirmation |
+| `data` | [ReceiptVerification](/response#receiptverification) | Receipt verification details and match flags |
+
+### Response Example
+
+```json
+{
+  "success": true,
+  "status": 200,
+  "code": "OK",
+  "message": "Payment verified successfully",
+  "data": {
+    "method": "receipt",
+    "provider": "telebirr",
+    "verified": true,
+    "txnId": "TB99281729",
+    "reference": "TB99281729",
+    "amount": "500.00",
+    "expectedAmount": "500.00",
+    "amountMatch": true,
+    "payer": "25191234**** Abebe Kebede",
+    "expectedPayer": "Abebe Kebede",
+    "payerMatch": true,
+    "payee": "25192222**** Fasika",
+    "expectedPayee": "Fasika",
+    "payeeMatch": true,
+    "timestamp": "2026/10/24 10:15:00",
+    "currency": "ETB"
+  }
+}
+```
+
+---
+
+### Status Codes (Receipt Verification)
+
+| Status | Code | Description |
+| --- | --- | --- |
+| `200 OK` | `OK` | Verification executed (check `data.verified` for payment validity) |
+| `400 Bad Request` | `INVALID_ID` | `txnId` parameter is missing or empty |
+| `400 Bad Request` | `INVALID_AMOUNT` | `amount` is negative or non-numeric |
+| `401 Unauthorized` | `AUTH_REQUIRED` / `UNAUTHORIZED` | Missing or invalid Bearer token |
+| `403 Forbidden` | `SCOPE_REQUIRED` | Token lacks the required scope (`receive` for `/api/money/receive`, `read` for `/api/money/verify`) |
+| `429 Too Many Requests` | `RATE_LIMIT_EXCEEDED` | Request rate limit exceeded |
+| `502 Bad Gateway` | `UPSTREAM_ERROR` | Upstream bank receipt verification gateway error |
+| `504 Gateway Timeout` | `UPSTREAM_TIMEOUT` | Upstream bank receipt gateway did not reply within the timeout window |
+
+### Verifying Amount and Payer Identity
+
+To protect against stolen or reused receipts, you can pass both an expected amount and expected customer name or phone number (`payerName`, `from`, or `payer`):
+
+```bash
+curl -s -X POST http://localhost:3889/api/money/receive \
+  -H "Authorization: Bearer bgd_live_..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "method": "receipt",
+    "txnId": "TB99281729",
+    "amount": "500.00",
+    "payerName": "Abebe Kebede"
+  }'
+```
+
+The gateway checks both constraints:
+- **Amount match**: Verifies that the receipt amount equals `expectedAmount`.
+- **Payer match**: Verifies that the sender name or phone matches `expectedPayer`. If either check fails, `verified` returns `false` with a descriptive message.
+
+---
+
+## Method 2: Verification by Transaction History
+
+<ProviderSupport providers={['telebirr', 'cbe']} />
+
+If a customer does not have their receipt reference handy, the platform can scan recent incoming transactions in your account history to confirm that a deposit matching the expected amount was received within a given timeframe.
+
+<Tabs>
+  <TabItem label="cURL">
+    ```bash
+    curl -s -X POST http://localhost:3889/api/money/receive \
+      -H "Authorization: Bearer bgd_live_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "method": "history",
+        "amount": "500.00",
+        "from": "0911555666",
+        "withinMinutes": 30
+      }'
+    ```
+  </TabItem>
+  <TabItem label="Node.js">
+    ```javascript
+    const res = await fetch('http://localhost:3889/api/money/receive', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer bgd_live_...',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        method: 'history',
+        amount: '500.00',
+        from: '0911555666',
+        withinMinutes: 30
+      })
+    });
+    const match = await res.json();
+    console.log(match);
+    ```
+  </TabItem>
+  <TabItem label="Python">
+    ```python
+    import requests
+
+    headers = {'Authorization': 'Bearer bgd_live_...'}
+    payload = {
+        'method': 'history',
+        'amount': '500.00',
+        'from': '0911555666',
+        'withinMinutes': 30
+    }
+    res = requests.post('http://localhost:3889/api/money/receive', headers=headers, json=payload)
+    print(res.json())
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```go
+    package main
+
+    import (
+        "bytes"
+        "encoding/json"
+        "fmt"
+        "io"
+        "net/http"
+    )
+
+    func main() {
+        payload := map[string]interface{}{
+            "method":        "history",
+            "amount":        "500.00",
+            "from":          "0911555666",
+            "withinMinutes": 30,
+        }
+        body, _ := json.Marshal(payload)
+        req, _ := http.NewRequest("POST", "http://localhost:3889/api/money/receive", bytes.NewBuffer(body))
+        req.Header.Set("Authorization", "Bearer bgd_live_...")
+        req.Header.Set("Content-Type", "application/json")
+        client := &http.Client{}
+        resp, _ := client.Do(req)
+        defer resp.Body.Close()
+        data, _ := io.ReadAll(resp.Body)
+        fmt.Println(string(data))
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+### Response
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `success` | `boolean` | `true` when history query succeeded |
+| `status` | `number` | HTTP status code (`200`) |
+| `code` | `string` | Machine status code (`"OK"`) |
+| `message` | `string` | Verification confirmation |
+| `data` | [HistoryMatch](/response#historymatch) | Matched deposit transaction record |
+
+### Response Example
+
+```json
+{
+  "success": true,
+  "status": 200,
+  "code": "OK",
+  "message": "Payment verified successfully",
+  "data": {
+    "method": "history",
+    "provider": "telebirr",
+    "verified": true,
+    "txnId": "HS01000001.221019001",
+    "amount": "500.00",
+    "payer": "251911555666",
+    "timestamp": "2026-10-19T10:42:15.000Z",
+    "currency": "ETB"
+  }
+}
+```
+
+---
+
+### Status Codes (History Match)
+
+| Status | Code | Description |
+| --- | --- | --- |
+| `200 OK` | `OK` | History query completed (check `data.verified` for match status) |
+| `400 Bad Request` | `INVALID_AMOUNT` | Amount parameter missing or invalid |
+| `401 Unauthorized` | `AUTH_REQUIRED` / `UNAUTHORIZED` | Missing or invalid Bearer token |
+| `403 Forbidden` | `SCOPE_REQUIRED` | Token lacks the `receive` permission scope |
+| `429 Too Many Requests` | `RATE_LIMIT_EXCEEDED` | Request rate limit exceeded |
+

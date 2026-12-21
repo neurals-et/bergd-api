@@ -1,0 +1,306 @@
+---
+title: Introduction
+description: Developer guide to the Bergd API banking platform for Telebirr and Commercial Bank of Ethiopia (CBE).
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+`bergd-api` is a self-hosted developer platform connecting applications to Ethiopian banking and mobile money services over a single JSON REST API covering **Commercial Bank of Ethiopia (CBE)** and **Telebirr** (currently).
+
+<Aside type="caution">
+  **Unofficial live banking integration:** `bergd-api` connects directly to your real Telebirr and CBE accounts and executes live financial transactions. It is provided as-is, and we are not responsible for any lost funds, failed transfers, or account restrictions. Test with small amounts first and keep your `bgd_...` tokens and `BERGD_WALLET_SECRET` private.
+
+  **Use a separate account:** You cannot use the same Telebirr or CBE account in the official mobile app at the same time it is connected to this API (logging in on your phone invalidates the API session, and vice versa). Dedicate a separate account for API use.
+</Aside>
+
+--- 
+## How It Works
+
+Bergd API runs as a self-hosted banking daemon on `http://localhost:3889`.
+
+In Bergd API, **1 Token = 1 Bank Account**. Connect any number of Telebirr wallets or Commercial Bank of Ethiopia (CBE) accounts using the server CLI (`npm run auth`) **or** bank-verified HTTP signup, and Bergd issues a dedicated, scoped Bearer token (`bgd_...`) per account. Once linked, any request made with `Authorization: Bearer bgd_...` automatically transacts on that token's bound bank account without passing account credentials or provider names in request bodies.
+
+---
+## Quickstart
+
+### 1. Launch the Server
+
+Start the zero-dependency engine locally (optionally set `BERGD_WALLET_SECRET` so saved PINs are bound to both the server env secret and the caller token):
+
+```bash
+git clone https://github.com/neurals-et/bergd-api.git
+cd bergd-api
+npm install
+BERGD_WALLET_SECRET="your-32-char-salt" npm start
+```
+
+The server binds to `http://localhost:3889` by default.
+
+<Aside type="note">
+  **Enable `BERGD_WALLET_SECRET` for stronger PIN protection.** Without it, saved Telebirr PINs are encrypted using only the caller's `bgd_...` token, so anyone who obtains both `config.json` and that token can decrypt the PIN offline. With it set, decrypting requires `config.json`, the caller token, and `BERGD_WALLET_SECRET`.
+</Aside>
+
+### 2. Connect Bank Account & Issue API Key
+
+#### Option A: Interactive Server CLI (Recommended)
+
+Run the built-in terminal CLI directly on your server:
+
+```bash
+npm run auth
+```
+
+Select `[1]` for Telebirr (phone, SMS OTP, and optional PIN encrypted for auto-reauth) or `[2]` for CBE (phone, PIN, SMS OTP, and required passphrase). Each run adds the account to your server and immediately prints its scoped `bgd_...` API key. Repeat as many times as needed to connect multiple accounts.
+
+<Aside type="note">
+  **Save your `bgd_...` API key immediately.** The server stores only its SHA-256 hash, so keys are shown once and cannot be recovered if lost.
+</Aside>
+
+#### Option B: Bank-Verified HTTP Signup
+
+Start signup directly over REST. Step 1 sends the SMS OTP and returns an unlinked `bgd_...` token (shown as `○ unlinked` in `npm run auth -- --list`). Pass that token as `Authorization: Bearer bgd_...` on the remaining verification steps, and it becomes active once the bank verifies your login:
+
+**Step A (CBE): Sign in with PIN to request SMS OTP & receive `bgd_...`**
+
+*(For Telebirr, call `POST /api/telebirr/session/otp/request` `{ "phone": "0912345678", "name": "pos-tb", "scopes": ["read", "send"] }` to receive `token`, then call `POST /api/telebirr/session/otp/verify` with `Authorization: Bearer <token>` and `{ "otp": "123456", "pin": "1234" }`.)*
+
+<Tabs>
+  <TabItem label="cURL">
+    ```bash
+    curl -s -X POST http://localhost:3889/api/cbe/session/pin \
+      -H "Content-Type: application/json" \
+      -d '{"phone": "0911000000", "pin": "1234", "name": "storefront-cbe", "scopes": ["read", "send"]}'
+    ```
+  </TabItem>
+  <TabItem label="Node.js">
+    ```javascript
+    const res = await fetch("http://localhost:3889/api/cbe/session/pin", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        phone: "0911000000",
+        pin: "1234",
+        name: "storefront-cbe",
+        scopes: ["read", "send"]
+      })
+    });
+    const { token, data } = await res.json();
+    console.log(token, data.verificationId);
+    ```
+  </TabItem>
+  <TabItem label="Python">
+    ```python
+    import requests
+
+    res = requests.post(
+        "http://localhost:3889/api/cbe/session/pin",
+        json={
+            "phone": "0911000000",
+            "pin": "1234",
+            "name": "storefront-cbe",
+            "scopes": ["read", "send"],
+        }
+    )
+    body = res.json()
+    print(body["token"], body["data"]["verificationId"])
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```go
+    package main
+
+    import (
+        "bytes"
+        "encoding/json"
+        "fmt"
+        "io"
+        "net/http"
+    )
+
+    func main() {
+        payload := map[string]any{
+            "phone":  "0911000000",
+            "pin":    "1234",
+            "name":   "storefront-cbe",
+            "scopes": []string{"read", "send"},
+        }
+        body, _ := json.Marshal(payload)
+        req, _ := http.NewRequest("POST", "http://localhost:3889/api/cbe/session/pin", bytes.NewBuffer(body))
+        req.Header.Set("Content-Type", "application/json")
+        client := &http.Client{}
+        resp, _ := client.Do(req)
+        defer resp.Body.Close()
+        data, _ := io.ReadAll(resp.Body)
+        fmt.Println(string(data))
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+**Step B (CBE): Validate SMS OTP**
+
+<Tabs>
+  <TabItem label="cURL">
+    ```bash
+    curl -s -X POST http://localhost:3889/api/cbe/session/otp/verify \
+      -H "Authorization: Bearer bgd_..." \
+      -H "Content-Type: application/json" \
+      -d '{"verificationId": "<verificationId>", "otp": "654321"}'
+    ```
+  </TabItem>
+  <TabItem label="Node.js">
+    ```javascript
+    const res = await fetch("http://localhost:3889/api/cbe/session/otp/verify", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer bgd_...",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        verificationId: "<verificationId>",
+        otp: "654321"
+      })
+    });
+    const result = await res.json();
+    console.log(result);
+    ```
+  </TabItem>
+  <TabItem label="Python">
+    ```python
+    import requests
+
+    res = requests.post(
+        "http://localhost:3889/api/cbe/session/otp/verify",
+        headers={"Authorization": "Bearer bgd_..."},
+        json={"verificationId": "<verificationId>", "otp": "654321"}
+    )
+    print(res.json())
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```go
+    package main
+
+    import (
+        "bytes"
+        "encoding/json"
+        "fmt"
+        "io"
+        "net/http"
+    )
+
+    func main() {
+        payload := map[string]string{
+            "verificationId": "<verificationId>",
+            "otp":            "654321",
+        }
+        body, _ := json.Marshal(payload)
+        req, _ := http.NewRequest("POST", "http://localhost:3889/api/cbe/session/otp/verify", bytes.NewBuffer(body))
+        req.Header.Set("Authorization", "Bearer bgd_...")
+        req.Header.Set("Content-Type", "application/json")
+        client := &http.Client{}
+        resp, _ := client.Do(req)
+        defer resp.Body.Close()
+        data, _ := io.ReadAll(resp.Body)
+        fmt.Println(string(data))
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+**Step C (CBE): Verify account passphrase to activate token**
+
+After OTP verification, submit your account passphrase using the same `Authorization: Bearer bgd_...` header to finish linking the account:
+
+```bash
+curl -s -X POST http://localhost:3889/api/cbe/session/passphrase \
+  -H "Authorization: Bearer bgd_..." \
+  -H "Content-Type: application/json" \
+  -d '{"passphrase": "your-account-passphrase"}'
+```
+
+### 3. Transact with Your Token
+
+Your application can now query balances and send transfers using its dedicated token:
+
+<Tabs>
+  <TabItem label="cURL">
+    ```bash
+    curl -s http://localhost:3889/api/balance \
+      -H "Authorization: Bearer bgd_live_..."
+    ```
+  </TabItem>
+  <TabItem label="Node.js">
+    ```javascript
+    const res = await fetch("http://localhost:3889/api/balance", {
+      headers: {
+        "Authorization": "Bearer bgd_live_..."
+      }
+    });
+    const data = await res.json();
+    console.log(data);
+    ```
+  </TabItem>
+  <TabItem label="Python">
+    ```python
+    import requests
+
+    headers = {"Authorization": "Bearer bgd_live_..."}
+    res = requests.get("http://localhost:3889/api/balance", headers=headers)
+    print(res.json())
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```go
+    package main
+
+    import (
+        "fmt"
+        "io"
+        "net/http"
+    )
+
+    func main() {
+        req, _ := http.NewRequest("GET", "http://localhost:3889/api/balance", nil)
+        req.Header.Set("Authorization", "Bearer bgd_live_...")
+        client := &http.Client{}
+        resp, _ := client.Do(req)
+        defer resp.Body.Close()
+        data, _ := io.ReadAll(resp.Body)
+        fmt.Println(string(data))
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+---
+
+
+## Provider Compatibility Matrix
+
+Not every banking feature is supported by every provider. 
+
+| Feature | Primary Endpoint | Telebirr | CBE | Notes |
+|---|---|:---:|:---:|---|
+| **Balance Query** | `GET /api/balance` | Supported | Supported | Query balance for the token's bound account |
+| **Recipient Quoting** | `POST /api/money/quote` | Supported | Supported | Resolves recipient name and fees before sending funds |
+| **Send Money** | `POST /api/money/send` | Supported | Supported | P2P wallet transfers (Telebirr) & A2A transfers (CBE) |
+| **Interbank Transfer** | `POST /api/money/bank/send` | Supported | Supported | Transfer to any of 18+ Ethiopian banks via EthSwitch |
+| **Bank Directory** | [`GET /api/banks`](/reference/api/banks) | Supported | Supported | Bank catalogue for interbank routing |
+| **Account Lookup** | [`POST /api/banks/verify`](/reference/api/banks-verify) | Supported | Supported | Verify bank account holder name (EthSwitch or internal CBE) |
+| **Transaction Activity** | [`GET /api/history`](/reference/api/history) | Supported | Supported | Activity feed with pagination and category filtering |
+| **Receipt Verification** | [`GET /api/history/:id`](/reference/api/history#get-transaction-detail-get-apihistoryid) | Supported | Supported | Public transaction receipt or detail lookup |
+| **Payment Verification** | [`POST /api/money/receive`](/money/receiving) | Supported | Supported | Verify received payments by receipt ID or history scan |
+
+---
+## Documentation Navigation
+
+- **[Authentication & Tokens](/authenticate)**: Issuing caller tokens and configuring security scopes.
+- **[Send Money](/money/sending)**: Transfers, recipient quotes, and interbank EthSwitch routing.
+- **[Receive & Verify](/money/receiving)**: Receipt verification and incoming history auto-matching.
+- **[Response, Types & Errors](/response)**: Standard JSON envelope, HTTP status codes, error codes, and all API return object schemas.
+- **[Universal API Reference](/reference/api/balance)**: Complete endpoint specifications and response schemas.
+- **[Deployment & Setup](/reference/self-deploy)**: Running Bergd API locally or on a server.
+- **[Security & Vault Storage](/reference/security)**: AES-256-GCM PIN custody and caller token permission scopes.

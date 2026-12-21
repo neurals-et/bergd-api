@@ -1,0 +1,135 @@
+---
+title: GET /api/banks
+description: List Ethiopian commercial banks supported for EthSwitch interbank transfers and verify recipient accounts.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import ProviderSupport from '../../../../components/ProviderSupport.astro';
+
+<ProviderSupport providers={['telebirr', 'cbe']} />
+
+Retrieve the list of Ethiopian commercial banks and their bank codes (`code` / `shortCode`) for use with `POST /api/banks/verify`, `POST /api/money/bank/send`, and `POST /api/cbe/transfers/external`. The directory is automatically scoped to the caller token's linked provider (`cbe` or `telebirr`).
+
+**Auth:** Caller token with `read` scope (`Authorization: Bearer bgd_...`).
+
+<Tabs>
+  <TabItem label="cURL">
+    ```bash
+    curl -s "http://localhost:3889/api/banks" \
+      -H "Authorization: Bearer bgd_live_..."
+    ```
+  </TabItem>
+  <TabItem label="Node.js">
+    ```javascript
+    const res = await fetch('http://localhost:3889/api/banks', {
+      headers: {
+        'Authorization': 'Bearer bgd_live_...'
+      }
+    });
+    const data = await res.json();
+    console.log(data.data.banks);
+    ```
+  </TabItem>
+  <TabItem label="Python">
+    ```python
+    import requests
+
+    headers = {'Authorization': 'Bearer bgd_live_...'}
+    res = requests.get('http://localhost:3889/api/banks', headers=headers)
+    print(res.json()['data']['banks'])
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```go
+    package main
+
+    import (
+        "fmt"
+        "io"
+        "net/http"
+    )
+
+    func main() {
+        req, _ := http.NewRequest("GET", "http://localhost:3889/api/banks", nil)
+        req.Header.Set("Authorization", "Bearer bgd_live_...")
+        client := &http.Client{}
+        resp, _ := client.Do(req)
+        defer resp.Body.Close()
+        body, _ := io.ReadAll(resp.Body)
+        fmt.Println(string(body))
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## Response
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `success` | `boolean` | `true` when bank directory retrieval succeeded |
+| `status` | `number` | HTTP status code (`200`) |
+| `code` | `string` | Machine status code (`"OK"`) |
+| `message` | `string` | Confirmation message |
+| `data.banks` | Array of [Bank](/response#bank) | Supported external banks and routing codes |
+
+### Response Examples
+
+<Tabs>
+  <TabItem label="CBE Token">
+    ```json
+    {
+      "success": true,
+      "status": 200,
+      "code": "OK",
+      "message": "Banks retrieved",
+      "data": {
+        "banks": [
+          { "id": "awash", "name": "Awash International Bank", "code": "AWASH", "provider": "cbe" },
+          { "id": "dashen", "name": "Dashen Bank", "code": "DASHEN", "provider": "cbe" },
+          { "id": "abyssinia", "name": "Bank of Abyssinia", "code": "BOA", "provider": "cbe" },
+          { "id": "telebirr", "name": "Telebirr (Ethio Telecom)", "code": "TELEBIRR", "provider": "cbe" }
+        ]
+      }
+    }
+    ```
+  </TabItem>
+  <TabItem label="Telebirr Token">
+    ```json
+    {
+      "success": true,
+      "status": 200,
+      "code": "OK",
+      "message": "Banks retrieved",
+      "data": {
+        "banks": [
+          { "id": "cbe", "name": "Commercial Bank of Ethiopia", "code": "CBE", "shortCode": "0003", "provider": "telebirr" },
+          { "id": "awash", "name": "Awash International Bank", "code": "AWASH", "shortCode": "0005", "provider": "telebirr" },
+          { "id": "dashen", "name": "Dashen Bank", "code": "DASHEN", "shortCode": "0006", "provider": "telebirr" },
+          { "id": "abyssinia", "name": "Bank of Abyssinia", "code": "BOA", "shortCode": "0007", "provider": "telebirr" }
+        ]
+      }
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+Pass the returned `code` (or Telebirr `shortCode`) as `bankCode` into [`POST /api/money/bank/send`](/reference/api/money-bank-send) or [`POST /api/banks/verify`](/reference/api/banks-verify) (requires `bank` scope):
+
+```bash
+curl -s -X POST http://localhost:3889/api/banks/verify \
+  -H "Authorization: Bearer bgd_live_..." \
+  -H "Content-Type: application/json" \
+  -d '{"bankCode": "AWASH", "accountNo": "0132049102"}'
+```
+
+---
+
+## Status Codes
+
+| Status | Code | Description |
+| --- | --- | --- |
+| `200 OK` | `OK` | Bank directory retrieved |
+| `401 Unauthorized` | `AUTH_REQUIRED` / `UNAUTHORIZED` | Missing or invalid Bearer token |
+| `401 Unauthorized` | `ACCOUNT_NOT_LINKED` | Caller token is not bound to a bank account |
+| `403 Forbidden` | `SCOPE_REQUIRED` | Token lacks the `read` permission scope |
+| `429 Too Many Requests` | `RATE_LIMIT_EXCEEDED` | Per-minute API call quota exceeded |

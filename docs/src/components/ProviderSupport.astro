@@ -1,0 +1,101 @@
+---
+interface Props {
+  providers?: string[] | string;
+  telebirr?: boolean;
+  cbe?: boolean;
+}
+
+const { providers, telebirr, cbe } = Astro.props;
+
+let hasTelebirr = Boolean(telebirr);
+let hasCbe = Boolean(cbe);
+
+if (Array.isArray(providers)) {
+  hasTelebirr = providers.includes('telebirr') || providers.includes('both') || providers.includes('all');
+  hasCbe = providers.includes('cbe') || providers.includes('both') || providers.includes('all');
+} else if (typeof providers === 'string') {
+  const p = providers.toLowerCase();
+  if (p === 'both' || p === 'all') {
+    hasTelebirr = true;
+    hasCbe = true;
+  } else {
+    if (p.includes('telebirr')) hasTelebirr = true;
+    if (p.includes('cbe')) hasCbe = true;
+  }
+}
+
+if (!hasTelebirr && !hasCbe) {
+  hasTelebirr = true;
+  hasCbe = true;
+}
+---
+
+<div class="provider-support not-content">
+  <span class="provider-label">Supported by:</span>
+  <div class="provider-badges">
+    {hasTelebirr && (
+      <span class="provider-pill">
+        <img src="/logos/telebirr.svg" alt="Telebirr" width="16" height="16" class="provider-logo" />
+        <span class="provider-name">Telebirr</span>
+      </span>
+    )}
+    {hasCbe && (
+      <span class="provider-pill">
+        <img src="/logos/cbe.svg" alt="Commercial Bank of Ethiopia" width="18" height="18" class="provider-logo" />
+        <span class="provider-name">CBE</span>
+      </span>
+    )}
+  </div>
+</div>
+
+<style>
+  .provider-support {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0.6rem 0 1rem;
+    padding: 0;
+    background: transparent;
+    border: none;
+  }
+
+  .provider-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #99CC99;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .provider-badges {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .provider-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: #0d323a;
+    border: 1px solid #14424a;
+    border-radius: 3px;
+    padding: 0.2rem 0.55rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: #E4FCE4;
+    line-height: 1;
+  }
+
+  .provider-logo {
+    display: inline-block;
+    vertical-align: middle;
+    flex-shrink: 0;
+  }
+
+  .provider-name {
+    line-height: 1;
+  }
+</style>

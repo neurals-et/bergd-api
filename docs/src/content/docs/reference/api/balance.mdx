@@ -1,0 +1,118 @@
+---
+title: GET /api/balance
+description: Query account balance for the caller token's linked CBE or Telebirr account.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import ProviderSupport from '../../../../components/ProviderSupport.astro';
+
+<ProviderSupport providers={['telebirr', 'cbe']} />
+
+Query current balances and available funds for the bank account linked to your caller token. For multi-account CBE profiles, pass `?account=<13-digit>` or header `X-Account: <13-digit>` to select a specific source account (`GET /api/cbe/accounts` returns the raw CBE account list).
+
+**Auth:** Caller token with `read` scope (`Authorization: Bearer bgd_...`).
+
+<Tabs>
+  <TabItem label="cURL">
+    ```bash
+    curl -s "http://localhost:3889/api/balance" \
+      -H "Authorization: Bearer bgd_live_..."
+    ```
+  </TabItem>
+  <TabItem label="Node.js">
+    ```javascript
+    const res = await fetch('http://localhost:3889/api/balance', {
+      headers: {
+        'Authorization': 'Bearer bgd_live_...'
+      }
+    });
+    const data = await res.json();
+    console.log(data);
+    ```
+  </TabItem>
+  <TabItem label="Python">
+    ```python
+    import requests
+
+    headers = {'Authorization': 'Bearer bgd_live_...'}
+    res = requests.get('http://localhost:3889/api/balance', headers=headers)
+    print(res.json())
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```go
+    package main
+
+    import (
+        "fmt"
+        "io"
+        "net/http"
+    )
+
+    func main() {
+        req, _ := http.NewRequest("GET", "http://localhost:3889/api/balance", nil)
+        req.Header.Set("Authorization", "Bearer bgd_live_...")
+        client := &http.Client{}
+        resp, _ := client.Do(req)
+        defer resp.Body.Close()
+        body, _ := io.ReadAll(resp.Body)
+        fmt.Println(string(body))
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## Response
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `success` | `boolean` | `true` when balance retrieval succeeded |
+| `status` | `number` | HTTP status code (`200`) |
+| `code` | `string` | Machine status code (`"OK"`) |
+| `message` | `string` | Confirmation message |
+| `data` | [Balance](/response#balance) | Account balances and breakdown |
+
+### Response Example
+
+```json
+{
+  "success": true,
+  "status": 200,
+  "code": "OK",
+  "message": "Balance retrieved",
+  "data": {
+    "provider": "cbe",
+    "account": "1000123456789",
+    "totalBalance": 45280.50,
+    "availableBalance": 45280.50,
+    "currency": "ETB",
+    "accounts": [
+      {
+        "provider": "cbe",
+        "accountId": "1000123456789",
+        "accountType": "SAVING",
+        "accountName": "Abebe Kebede",
+        "balance": 45280.50,
+        "available": 45280.50,
+        "currency": "ETB",
+        "status": "ACTIVE"
+      }
+    ]
+  }
+}
+```
+
+---
+
+## Status Codes
+
+| Status | Code | Description |
+| --- | --- | --- |
+| `200 OK` | `OK` | Balances retrieved successfully |
+| `401 Unauthorized` | `AUTH_REQUIRED` / `UNAUTHORIZED` | Missing or invalid Bearer token |
+| `401 Unauthorized` | `ACCOUNT_NOT_LINKED` | Caller token is not bound to a bank account |
+| `401 Unauthorized` | `SESSION_REQUIRED` | No active session for the requested provider |
+| `403 Forbidden` | `SCOPE_REQUIRED` | Token lacks the `read` permission scope |
+| `429 Too Many Requests` | `RATE_LIMIT_EXCEEDED` | Per-minute API call quota exceeded |
+| `502 Bad Gateway` | `UPSTREAM_ERROR` | Banking gateway unreachable or returned an error |
+| `504 Gateway Timeout` | `UPSTREAM_TIMEOUT` | Banking gateway did not reply within timeout window |

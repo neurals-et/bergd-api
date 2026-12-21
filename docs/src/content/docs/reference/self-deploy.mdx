@@ -1,0 +1,130 @@
+---
+title: Deployment & Setup
+description: Simple guide to running Bergd API locally or on a server with environment configuration and health checks.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+## Overview
+
+`bergd-api` is a zero-dependency Node.js (>= 20) server designed to run locally on your machine or on a private server as a **unified Ethiopian banking API** for your stores, mobile apps, and backend services.
+
+Because you host it yourself (`http://localhost:3889` by default), your bank sessions, caller tokens, and transaction logs never leave your machine.
+
+### Configuration Resolution Priority
+
+1. `$BERGD_CONFIG_PATH` (explicit custom path)
+2. `~/.config/bergd/config.json` (user configuration)
+3. `./config.json` (working directory)
+
+---
+
+## Simple Server Guide
+
+### 1. Clone and Configure
+
+```bash
+git clone https://github.com/neurals-et/bergd-api.git
+cd bergd-api
+cp .env.example .env
+```
+
+Optionally set a strong `BERGD_WALLET_SECRET` in `.env` so saved Telebirr PINs require both the caller token and server env secret to decrypt:
+
+```ini
+BERGD_PORT=3889
+BERGD_HOST=127.0.0.1
+BERGD_WALLET_SECRET=your-long-random-secret
+```
+
+<Aside type="note">
+  **Enable `BERGD_WALLET_SECRET` in production.** Without it, saved Telebirr PINs are encrypted using only the caller's `bgd_...` token, so anyone who obtains both `config.json` and that token can decrypt the PIN offline. With it set, decrypting requires `config.json`, the caller token, and `BERGD_WALLET_SECRET`.
+</Aside>
+
+### 2. Connect Bank Accounts
+
+Use the built-in CLI to sign in to Telebirr or CBE and generate scoped `bgd_...` caller tokens:
+
+```bash
+npm run auth
+```
+
+To audit keys (active, unlinked, and revoked) or remove stale unlinked keys created by incomplete HTTP signups:
+
+```bash
+npm run auth -- --list            # Show all keys and link status
+npm run auth -- --delete <id>     # Permanently delete a revoked key
+npm run auth -- --prune-revoked   # Delete all revoked keys
+npm run auth -- --prune 24        # Remove unlinked keys older than 24h (use 0 for all)
+```
+
+### 3. Start the Server
+
+```bash
+npm start
+```
+
+For local development with auto-reload, run `npm run dev`. In production on a Linux host, keep the server bound to `127.0.0.1` and place it behind a reverse proxy with HTTPS (Nginx or Caddy), or run `node index.js` under a process supervisor such as `systemd` or `pm2`.
+
+---
+
+## Environment Variables
+
+| Variable | Default | Purpose |
+| -------- | ------- | ------- |
+| `BERGD_PORT` / `PORT` | `3889` | HTTP server port |
+| `BERGD_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` to listen on external interfaces) |
+| `BERGD_WALLET_SECRET` | *(optional)* | Server secret combined with caller tokens for AES-256-GCM PIN custody |
+| `RATE_LIMIT_PER_MINUTE` | `0` | Fixed-window request rate limit per minute |
+| `BERGD_CORS_ORIGINS` | `*` | Comma-separated Origin allow-list |
+| `BERGD_TRUST_PROXY` | `0` | `"true"` or `"1"` when running behind a reverse proxy |
+| `CBE_API_BASE` | `https://mb.cbe.com.et/api` | CBE mobile banking API gateway |
+| `CBE_TIMEOUT_MS` | `TELEBIRR_TIMEOUT_MS` or `30000` | CBE gateway request timeout in milliseconds |
+| `TELEBIRR_TIMEOUT_MS` | `30000` | Default gateway request timeout in milliseconds |
+
+---
+
+## Health Check & Diagnostics
+
+The `/health` endpoint is always accessible without authentication to allow load balancer probes:
+
+```bash
+curl -s http://localhost:3889/health | jq .
+```
+
+### Example Health Output
+
+```json
+{
+  "success": true,
+  "code": "OK",
+  "message": "ok",
+  "data": {
+    "service": "bergd-api/2.0.0",
+    "uptimeSec": 120,
+    "providers": {
+      "telebirr": {
+        "authenticated": true,
+        "linkedAccounts": 2,
+        "walletPinHeld": true
+      },
+      "cbe": {
+        "authenticated": true,
+        "linkedAccounts": 1,
+        "apiBase": "https://mb.cbe.com.et/api"
+      }
+    },
+    "deployment": {
+      "authRequired": true,
+      "callerTokens": 3,
+      "linkedTokens": 3,
+      "unlinkedTokens": 0,
+      "revokedTokens": 0,
+      "walletSecretConfigured": true,
+      "rateLimitPerMinute": null,
+      "corsOrigins": ["*"],
+      "gatewayTimeoutMs": 30000
+    }
+  }
+}
+```

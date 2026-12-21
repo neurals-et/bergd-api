@@ -1,0 +1,200 @@
+---
+title: POST /api/money/send
+description: Execute a transfer across CBE or Telebirr.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import ProviderSupport from '../../../../components/ProviderSupport.astro';
+
+<ProviderSupport providers={['telebirr', 'cbe']} />
+
+Execute a funds transfer to a CBE bank account or Telebirr mobile wallet. Transfers automatically route to CBE for 13-digit accounts or Telebirr for mobile numbers.
+
+**Auth:** Caller token with `send` scope (`Authorization: Bearer bgd_...`).
+
+<Tabs>
+  <TabItem label="cURL (CBE Account)">
+    ```bash
+    curl -s -X POST http://localhost:3889/api/money/send \
+      -H "Authorization: Bearer bgd_live_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "to": "1000987654321",
+        "amount": "500.00",
+        "note": "Office Supplies"
+      }'
+    ```
+  </TabItem>
+  <TabItem label="cURL (Telebirr Wallet)">
+    ```bash
+    curl -s -X POST http://localhost:3889/api/money/send \
+      -H "Authorization: Bearer bgd_live_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "to": "0987654321",
+        "amount": "250.00",
+        "note": "Lunch share"
+      }'
+    ```
+  </TabItem>
+  <TabItem label="Node.js">
+    ```javascript
+    const res = await fetch('http://localhost:3889/api/money/send', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer bgd_live_...',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        to: '1000987654321',
+        amount: '500.00',
+        note: 'Office Supplies'
+      })
+    });
+    const data = await res.json();
+    console.log(data);
+    ```
+  </TabItem>
+  <TabItem label="Python">
+    ```python
+    import requests
+
+    headers = {'Authorization': 'Bearer bgd_live_...'}
+    payload = {
+        'to': '1000987654321',
+        'amount': '500.00',
+        'note': 'Office Supplies'
+    }
+    res = requests.post('http://localhost:3889/api/money/send', headers=headers, json=payload)
+    print(res.json())
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```go
+    package main
+
+    import (
+        "bytes"
+        "encoding/json"
+        "fmt"
+        "io"
+        "net/http"
+    )
+
+    func main() {
+        payload := map[string]string{
+            "to":     "1000987654321",
+            "amount": "500.00",
+            "note":   "Office Supplies",
+        }
+        body, _ := json.Marshal(payload)
+        req, _ := http.NewRequest("POST", "http://localhost:3889/api/money/send", bytes.NewBuffer(body))
+        req.Header.Set("Authorization", "Bearer bgd_live_...")
+        req.Header.Set("Content-Type", "application/json")
+        client := &http.Client{}
+        resp, _ := client.Do(req)
+        defer resp.Body.Close()
+        data, _ := io.ReadAll(resp.Body)
+        fmt.Println(string(data))
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## Request Parameters
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `to` | `string` | Yes | Recipient account number (13 digits for CBE) or mobile number (Telebirr) (aliases: `toAccount`, `receiver`) |
+| `amount` | `string` | Yes | Transfer amount in ETB (e.g. `"500.00"`) |
+| `from` | `string` | No | Source account number or phone override (aliases: `fromAccount`, `account`). Defaults to the caller token's primary linked account |
+| `note` | `string` | No | Optional transfer memo/remarks (aliases: `reason`, `remarks`). Sent as `remarks` on CBE transfers |
+| `bankCode` | `string` | No | Target bank code for EthSwitch interbank transfers (alias: `bank`) |
+| `prepayId` | `string` | No | *Telebirr only*. Optional prepayment order ID returned by [`POST /api/money/quote`](/reference/api/money-quote) |
+
+CBE internal A2A transfers send `sourceAccountNumber`, `destinationAccount`, `remarks`, `amount`, and `additionalData: null` upstream and do not take a `holderName` field. Verify recipient names beforehand with [`POST /api/money/quote`](/reference/api/money-quote) or [`POST /api/banks/verify`](/reference/api/banks-verify).
+
+## Response
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `success` | `boolean` | `true` when the transfer was executed |
+| `status` | `number` | HTTP status code (`200`) |
+| `code` | `string` | Machine status code (`"OK"`) |
+| `message` | `string` | Transfer confirmation message |
+| `data` | [Transfer](/response#transfer) | Transfer record details |
+
+### Response Examples
+
+<Tabs>
+  <TabItem label="Commercial Bank of Ethiopia (CBE)">
+    ```json
+    {
+      "success": true,
+      "status": 200,
+      "code": "OK",
+      "message": "CBE transfer completed",
+      "data": {
+        "provider": "cbe",
+        "from": "1000123456789",
+        "to": "1000987654321",
+        "txnId": "FT99881122",
+        "orderRef": "FT99881122",
+        "amount": "500.00",
+        "fee": "0.00",
+        "total": "500.00",
+        "currency": "ETB",
+        "bank": null,
+        "transferType": "INTERNAL_A2A",
+        "status": "completed",
+        "timestamp": "2026-10-19T10:00:00.000Z"
+      }
+    }
+    ```
+  </TabItem>
+  <TabItem label="Telebirr Mobile Money">
+    ```json
+    {
+      "success": true,
+      "status": 200,
+      "code": "OK",
+      "message": "Transfer completed",
+      "data": {
+        "provider": "telebirr",
+        "from": "251911223344",
+        "to": "251912345678",
+        "txnId": "CR99118822",
+        "orderRef": "074a4316529638a43457f768059326fe13c0000",
+        "amount": "500.00",
+        "fee": "1.00",
+        "total": "501.00",
+        "currency": "ETB",
+        "bank": null,
+        "transferType": "P2P",
+        "status": "completed",
+        "timestamp": "2026-10-19T10:00:00.000Z"
+      }
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+---
+
+## Status Codes
+
+| Status | Code | Description |
+| --- | --- | --- |
+| `200 OK` | `OK` | Transfer completed successfully |
+| `400 Bad Request` | `INVALID_AMOUNT` | Amount is zero, negative, or not a valid number |
+| `400 Bad Request` | `INVALID_PHONE` | Recipient phone number invalid or short |
+| `400 Bad Request` | `INVALID_ACCOUNT` | Recipient bank account number invalid |
+| `400 Bad Request` | `INVALID_PIN` | Wallet PIN missing or failed decryption |
+| `400 Bad Request` | `P2P047` / `UPSTREAM_ERROR` | Gateway business rejection (e.g. insufficient funds) |
+| `401 Unauthorized` | `AUTH_REQUIRED` / `UNAUTHORIZED` | Missing or invalid Bearer token |
+| `401 Unauthorized` | `ACCOUNT_NOT_LINKED` | Caller token not linked to a bank account |
+| `403 Forbidden` | `SCOPE_REQUIRED` | Token lacks the `send` permission scope |
+| `409 Conflict` | `TOKEN_MISMATCH` | Mobile app active on user's device |
+| `429 Too Many Requests` | `RATE_LIMIT_EXCEEDED` | Request rate limit exceeded |
+| `502 Bad Gateway` | `UPSTREAM_ERROR` | Upstream bank core rejected connection |
+| `504 Gateway Timeout` | `UPSTREAM_TIMEOUT` | Bank gateway did not reply within timeout window |

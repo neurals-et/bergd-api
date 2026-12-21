@@ -1,0 +1,389 @@
+---
+title: Response, Types & Errors
+description: Standard JSON response envelope, HTTP status codes, error codes, and object schemas for bergd-api.
+---
+
+Every endpoint in `bergd-api` returns a standardized JSON [ResponseEnvelope](#responseenvelope) wrapping consistent status fields, error details, and typed data objects across both Telebirr and CBE.
+
+---
+
+## ResponseEnvelope
+
+Top-level JSON envelope returned by every API response.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `success` | Boolean | `true` if the request succeeded; `false` on business or validation failure. |
+| `status` | Integer | HTTP status code (`200`, `400`, `401`, `403`, `404`, `409`, `429`, `500`, `502`, `504`). |
+| `code` | String | Machine-readable status or error code (e.g. `"OK"`, `"SYS00000"`, `"INVALID_AMOUNT"`). |
+| `message` | String | Human-readable description of the operation result or error cause. |
+| `data` | Object | *Optional*. Endpoint-specific payload containing return objects. Omitted or `null` on error. |
+| `upstream` | Object | *Optional*. Raw upstream response object from Telebirr or CBE gateway. |
+
+### HTTP Status Codes
+
+| Status Code | Meaning | When Returned |
+| --- | --- | --- |
+| `200 OK` | Success | Request succeeded and payload is in `data` |
+| `400 Bad Request` | Validation / Business Error | Missing required fields, invalid amount, bad format, or bank rejection |
+| `401 Unauthorized` | Authentication Required | Missing/invalid caller token (`AUTH_REQUIRED` / `UNAUTHORIZED`), revoked/expired token, or unlinked account (`GET /health` and `GET /` are public) |
+| `403 Forbidden` | Access Denied | Caller token lacks required scope (`read`, `send`, `receive`, `bank`, `raw`) |
+| `404 Not Found` | Resource Not Found | Unknown route or transaction receipt not found |
+| `409 Conflict` | Session Conflict | Upstream session locked by mobile app |
+| `429 Too Many Requests` | Rate Limited | Request quota exceeded (returns `Retry-After` header) |
+| `500 Internal Error` | Server Error | Unexpected internal server exception |
+| `502 Bad Gateway` | Gateway Error | Upstream banking gateway returned unparseable or error response |
+| `504 Gateway Timeout` | Gateway Timeout | Upstream gateway did not reply within `TELEBIRR_TIMEOUT_MS` |
+
+### Response Examples
+
+**Success (`200 OK`):**
+
+```json
+{
+  "success": true,
+  "status": 200,
+  "code": "OK",
+  "message": "Transfer completed",
+  "data": {
+    "provider": "cbe",
+    "from": "1000123456789",
+    "to": "1000987654321",
+    "txnId": "FT99881122",
+    "amount": "500.00",
+    "currency": "ETB",
+    "status": "completed"
+  }
+}
+```
+
+**Gateway Business Rejection (`400 Bad Request` / upstream rejection):**
+
+```json
+{
+  "success": false,
+  "status": 400,
+  "code": "P2P047",
+  "message": "Insufficient balance for this transfer",
+  "upstream": {
+    "responseCode": "P2P047",
+    "responseDesc": "insufficient balance"
+  }
+}
+```
+
+**Authentication / Validation Error (`401 Unauthorized`):**
+
+```json
+{
+  "success": false,
+  "status": 401,
+  "code": "SESSION_REQUIRED",
+  "message": "No active session: log in or verify OTP first",
+  "hint": "Check GET /api/balance or authenticate via /api/telebirr/session/otp/verify or /api/cbe/session/otp/verify"
+}
+```
+
+---
+
+## Error Codes
+
+### Telebirr Business Codes (`success: false`)
+
+| Code | Meaning | Fix |
+| ---- | ------- | --- |
+| `SYS00000` / `0` / `00000000` | Success | None |
+| `60720004` / `60700011` | Session expired | Auto-renews or re-logs in via saved PIN; otherwise log in again or call `POST /api/telebirr/session/renew` |
+| `app.token_mismatch` | Another login holds the session (`409`) | Close the mobile app, or use OTP login |
+| `P2P…`, `S…`, etc. | Gateway business rejection | Inspect `message` and `upstream` |
+
+### API Error Codes (HTTP Status)
+
+| HTTP | Code | Meaning |
+| ---- | ---- | ------- |
+| 400 | `INVALID_PHONE` | Phone number missing/short (accepted formats: `09…`, `2519…`, `+2519…`, `9…`) |
+| 400 | `INVALID_PIN` | PIN not 4–12 digits |
+| 400 | `INVALID_AMOUNT` | Amount not a positive finite number |
+| 400 | `INVALID_FIELD_*` | A required body/path field is missing or malformed (`INVALID_OTP`, `INVALID_TOKEN`, `INVALID_BANK`, `INVALID_ACCOUNT`, `INVALID_ID`, `INVALID_ENDPOINT`) |
+| 400 | `BAD_JSON` / `BAD_URL` | Malformed request body / URL |
+| 400 | `ENCRYPT_ERROR` | Field too large for the RSA envelope (check the value) |
+| 400 | `BAD_ENDPOINT` | `raw` endpoint must match `/^v1/` |
+| 400 | `WALLET_PIN_UNAVAILABLE` | Stored encrypted PIN could not be decrypted: missing/wrong caller token, wrong/rotated `BERGD_WALLET_SECRET`, or corrupted ciphertext |
+| 400 | `PROVIDER_MISMATCH` | Caller token is bound to a different provider than the endpoint or transaction reference |
+| 401 | `AUTH_REQUIRED` | Authentication required on protected `/api/*` routes: provide `Authorization: Bearer bgd_...` or `X-Caller-Token` |
+| 401 | `UNAUTHORIZED` | Invalid caller token format |
+| 401 | `CALLER_TOKEN_INVALID` | Unknown or malformed `bgd_…` token |
+| 401 | `CALLER_TOKEN_REVOKED` / `CALLER_TOKEN_EXPIRED` | Token was revoked or expired |
+| 401 | `ACCOUNT_NOT_LINKED` | Caller token is not linked to any verified bank account: verify via `/api/cbe/session/otp/verify` (+ passphrase) or `/api/telebirr/session/otp/verify` |
+| 401 | `SESSION_REQUIRED` / `TELEBIRR_SESSION_REQUIRED` / `CBE_SESSION_REQUIRED` | No active session for the requested provider: verify via OTP/passphrase or PIN |
+| 403 | `SCOPE_REQUIRED` | Caller token lacks the scope this route needs (`read/send/receive/bank/raw`) |
+| 404 | `ROUTE_NOT_FOUND` / `HOLDER_UNKNOWN` | Unknown route / EthSwitch couldn't resolve the holder |
+| 409 | `TOKEN_MISMATCH` | Telebirr app holds the session |
+| 413 | `BODY_TOO_LARGE` | Body > 1 MB |
+| 429 | `RATE_LIMIT_EXCEEDED` | `RATE_LIMIT_PER_MINUTE` (or a per-credential override) is exhausted: back off for the `Retry-After` seconds |
+| 500 | `INTERNAL_ERROR` | Unexpected: read the server log |
+| 502 | `UPSTREAM_HTTP_ERROR`, `UPSTREAM_NON_JSON` | Gateway returned garbage or an error status |
+| 504 | `UPSTREAM_TIMEOUT` | Gateway didn't respond within `TELEBIRR_TIMEOUT_MS` (default 30 s). **The operation may still complete upstream**; check history before retrying |
+
+Each `INVALID_*` code (`INVALID_OTP`, `INVALID_TOKEN`, `INVALID_BANK` for `bankCode`, `INVALID_ACCOUNT` for `accountNo`, `INVALID_ID` for missing path ID, `INVALID_ENDPOINT` for `body.endpoint` on `raw`) names the exact missing or malformed field.
+
+---
+
+## Balance
+
+This object represents the account balance response returned by `GET /api/balance`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `provider` | String | Linked banking provider (`"cbe"` or `"telebirr"`). |
+| `account` | String | *Optional*. Primary linked account number (CBE) or wallet phone number (Telebirr). |
+| `totalBalance` | Float | Consolidated ledger balance across all queried accounts in ETB. |
+| `availableBalance` | Float | Immediately usable funds available for transfers and withdrawals. |
+| `currency` | String | Currency code, always `"ETB"`. |
+| `accounts` | Array of [Account](#account) | List of individual accounts linked to this credential. |
+
+---
+
+## Account
+
+This object represents an individual bank account (CBE) or mobile wallet (Telebirr).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `provider` | String | Banking service provider (`"cbe"` or `"telebirr"`). |
+| `accountId` | String | 13-digit CBE account number or Telebirr mobile phone number. |
+| `accountType` | String | Account category (`"SAVING"`, `"CURRENT"`, `"WALLET"`). |
+| `accountName` | String | Registered account holder name. |
+| `balance` | Float | Total ledger balance for this specific account. |
+| `available` | Float | Spendable funds available for withdrawal or transfer. |
+| `currency` | String | Account currency, always `"ETB"`. |
+| `status` | String | Operational status of the account (`"ACTIVE"`, `"DORMANT"`, `"FROZEN"`). |
+
+---
+
+## TransferQuote
+
+This object represents pre-transfer quote information, fee calculation, and verified recipient name returned by `POST /api/money/quote`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `provider` | String | Resolved banking provider (`"cbe"` or `"telebirr"`). |
+| `account` | String | *Optional*. Debited source account or wallet phone number. |
+| `to` | String | Recipient account number or mobile number. |
+| `recipientName` | String | Verified account holder name registered at the destination bank or wallet. |
+| `category` | String | Account category (`"Saving Account"`, `"Women Saving Account"`, `"SAVING"`, `"CURRENT"`, `"WALLET"`, or `"EXTERNAL_BANK"`). |
+| `amount` | String | Quoted transfer amount formatted to two decimal places (e.g. `"100.00"`). |
+| `fee` | String | Transfer service fee charged by the bank or gateway (e.g. `"0.00"`, `"1.00"`, `"5.00"`). |
+| `total` | String | Total debit amount including fees (`amount + fee`). |
+| `currency` | String | Currency code, always `"ETB"`. |
+| `bankCode` | String | *Optional*. Target bank code for interbank transfers (e.g. `"AWASH"`), otherwise `null`. |
+| `transferType` | String | Transfer channel (`"INTERNAL_A2A"`, `"P2P"`, or `"EXTERNAL_BANK"`). |
+| `prepayId` | String | *Optional*. Prepayment order reference ID (Telebirr), otherwise `null`. |
+
+---
+
+## Transfer
+
+This object represents a completed fund transfer returned by `POST /api/money/send` and `POST /api/money/bank/send`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `provider` | String | Gateway used to execute the transfer (`"cbe"` or `"telebirr"`). |
+| `from` | String | Debited source account number or mobile phone number. |
+| `to` | String | Credited destination account number or mobile phone number. |
+| `txnId` | String | Unique bank transaction receipt reference (e.g. `FT99881122`, `TX12345678`, `CR...`). |
+| `orderRef` | String | *Optional*. Gateway internal order reference ID or `prepayId`. |
+| `amount` | String | Transferred amount formatted to two decimal places (e.g. `"500.00"`). |
+| `fee` | String | Transaction service fee charged for this transfer. |
+| `total` | String | Total amount debited from account/wallet (`amount + fee`). |
+| `currency` | String | Currency code, always `"ETB"`. |
+| `bank` | String | *Optional*. Destination bank code for EthSwitch interbank transfers (e.g. `"AWASH"`), otherwise `null`. |
+| `transferType` | String | Transfer channel (`"INTERNAL_A2A"`, `"P2P"`, or `"EXTERNAL_BANK"`). |
+| `status` | String | Transfer lifecycle state (`"completed"`). |
+| `timestamp` | String | ISO 8601 execution timestamp. |
+
+---
+
+## ReceiptVerification
+
+This object represents the outcome of verifying a customer's payment receipt returned by `POST /api/money/receive` and `POST /api/money/verify`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `method` | String | Verification method used (`"receipt"`). |
+| `provider` | String | Resolved banking provider (`"cbe"` or `"telebirr"`). |
+| `verified` | Boolean | True only if the receipt is authentic, confirmed at the bank, and matches expected amount, payer, and destination. |
+| `txnId` | String | Unique bank transaction number / receipt reference. |
+| `reference` | String | Transaction reference code recorded on the receipt. |
+| `amount` | String | *Optional*. Actual amount paid as confirmed on the bank receipt. Null if receipt is not found. |
+| `expectedAmount` | String | *Optional*. Expected payment amount passed in the verification request. |
+| `amountMatch` | Boolean | True if `actualAmount === expectedAmount`. False if mismatched or amount is null. |
+| `payer` | String | *Optional*. Sender name and/or masked phone number recorded on the receipt. |
+| `expectedPayer` | String | *Optional*. Expected customer name or phone number passed in request. |
+| `payerMatch` | Boolean | True if sender name or phone matches `expectedPayer`. |
+| `payee` | String | *Optional*. Recipient account name or number credited on the receipt. |
+| `expectedPayee` | String | *Optional*. Destination account of your business or store. |
+| `payeeMatch` | Boolean | True if the payment was credited to your destination account. |
+| `fee` | String | *Optional*. Transaction fee recorded on receipt. |
+| `timestamp` | String | Payment execution timestamp from the bank core. |
+| `currency` | String | Currency code, always `"ETB"`. |
+| `upstream` | Object | *Optional*. Raw upstream verification response from Telebirr or CBE. |
+
+---
+
+## HistoryMatch
+
+This object represents the result of scanning recent incoming deposits via `POST /api/money/receive` (`method: "history"`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `method` | String | Verification method used (`"history"`). |
+| `provider` | String | Resolved banking provider (`"cbe"` or `"telebirr"`). |
+| `verified` | Boolean | True when a matching incoming transfer was found. |
+| `txnId` | String | *Optional*. Matched bank transaction or order ID. |
+| `amount` | String | Verified deposit amount formatted to two decimal places. |
+| `expectedAmount` | String | *Optional*. Expected deposit amount (returned on CBE checks). |
+| `payer` | String | *Optional*. Matched counterparty name or phone number. |
+| `timestamp` | String | *Optional*. ISO 8601 timestamp of the matched transaction. |
+| `currency` | String | *Optional*. Currency code (`"ETB"`). |
+| `message` | String | *Optional*. Diagnostic explanation when no match is found within `withinMinutes`. |
+
+---
+
+## HistoryResult
+
+This object represents a paginated transaction history query returned by `GET /api/history`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `provider` | String | Linked banking provider queried (`"cbe"` or `"telebirr"`). |
+| `page` | Integer | Current page number (1-indexed). |
+| `count` | Integer | Requested page size limit. |
+| `countReturned` | Integer | Number of transaction records returned in this page. |
+| `records` | Array of [TransactionRecord](#transactionrecord) | List of normalized historical transaction entries. |
+
+---
+
+## TransactionRecord
+
+This object represents an individual transaction entry in the account ledger.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `orderId` | String | Unique bank or gateway transaction identifier. |
+| `title` | String | Transaction category or action title (e.g. `"CBE Transfer"`, `"Transfer Money"`). |
+| `amount` | String | Transaction amount with directional sign (e.g. `"+500.00 ETB"`, `"-270.00 ETB"`). |
+| `currency` | String | Currency code (`"ETB"`). |
+| `counterparty` | String | Name or phone number of the counterparty (sender or recipient). |
+| `timestamp` | Integer | Unix epoch timestamp in milliseconds. |
+| `verified` | Boolean | Cryptographic or gateway verification status. |
+
+---
+
+## CallerToken
+
+This object represents a scoped API caller token stored in `config.json` and managed via `npm run auth`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | String | Unique token identifier used for revocation (e.g. `"ct_9a1b2c3d"`). |
+| `name` | String | Human-readable token label. |
+| `prefix` | String | Truncated token prefix for identification in logs (e.g. `"bgd_a1b2c3d4"`). |
+| `provider` | String | *Optional*. Tied bank provider (`"cbe"` or `"telebirr"`). Null if unlinked. |
+| `phone` | String | *Optional*. Masked phone number of linked account. |
+| `accountNumber` | String | *Optional*. Tied bank account number. |
+| `linked` | Boolean | True once SMS OTP verification has linked a bank session. |
+| `scopes` | Array of String | Authorized permission scopes (`"read"`, `"send"`, `"receive"`, `"bank"`, `"raw"`). |
+| `createdAt` | Integer | Unix epoch creation timestamp in milliseconds. |
+| `expiresAt` | Integer | *Optional*. Unix epoch expiration timestamp in milliseconds, or null if perpetual. |
+| `lastUsedAt` | Integer | *Optional*. Unix epoch last activity timestamp in milliseconds. |
+| `revokedAt` | Integer | *Optional*. Unix epoch revocation timestamp in milliseconds, or null if active. |
+| `rateLimitPerMinute` | Integer | *Optional*. Custom requests-per-minute rate limit, or null if default. |
+
+---
+
+## Bank
+
+This object represents a supported Ethiopian commercial bank returned by `GET /api/banks`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | String | Normalized bank identifier (e.g. `"awash"`, `"dashen"`, `"cbe"`). |
+| `name` | String | Full legal name of the commercial bank. |
+| `code` | String | Bank identifier code passed as `bankCode` (e.g. `"AWASH"`, `"DASHEN"`, `"BOA"`, `"CBE"`). |
+| `shortCode` | String | *Telebirr only*. Numeric EthSwitch routing code (e.g. `"0003"`, `"0005"`). |
+| `provider` | String | Provider returning the entry (`"cbe"` or `"telebirr"`). |
+
+---
+
+## BankVerification
+
+This object represents verified bank account details returned by `POST /api/banks/verify`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `provider` | String | Interbank or lookup gateway (`"cbe"` or `"telebirr"`). |
+| `bankCode` | String | *Optional*. Target commercial bank code (e.g. `"AWASH"` or `"0005"`). Omitted for internal CBE lookups. |
+| `accountNo` | String | Destination account number verified. |
+| `holderName` | String | Account holder name registered at the destination bank. |
+| `category` | String | Account category (`"EXTERNAL_BANK"` for EthSwitch lookups, or CBE category such as `"Saving Account"` / `"Women Saving Account"`). |
+| `currency` | String | *Optional*. Account currency code (e.g. `"ETB"`), returned on internal CBE lookups. |
+| `active` | Boolean | True if the destination bank account can receive transfers. |
+
+---
+
+## AccountBinding
+
+This object represents verified bank account credentials linked to an API caller token, returned by `POST /api/telebirr/session/otp/verify`, `POST /api/telebirr/session/pin`, and `POST /api/cbe/session/passphrase`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `token` | String | The active Bearer token (`bgd_...`) linked to this bank account. |
+| `isNewToken` | Boolean | True when a new caller token was issued during signup. |
+| `authenticated` | Boolean | True when the bank session is authenticated and operational. |
+| `provider` | String | Target banking provider (`"telebirr"` or `"cbe"`). |
+| `phone` | String | Masked phone number of the authenticated account. |
+| `accountNumber` | String | *Optional*. Primary CBE account number when linked via CBE. |
+| `pinStored` | Boolean | *Optional*. True if a Telebirr wallet PIN was encrypted at rest with AES-256-GCM. |
+| `scopes` | Array of String | Authorized permission scopes assigned to this token (`"read"`, `"send"`, `"receive"`, `"bank"`). |
+
+---
+
+## OtpRequestResult
+
+This object represents the confirmation of an SMS verification code dispatch, returned by `POST /api/telebirr/session/otp/request`, `POST /api/cbe/session/pin`, and `POST /api/cbe/session/otp/request`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `token` | String | *New signup only*. Newly issued unlinked Bearer token (`bgd_...`) to use in subsequent verification steps. |
+| `isNewToken` | Boolean | *New signup only*. True when a new unlinked token was issued. |
+| `authenticated` | Boolean | False until OTP (and passphrase for CBE) completes. |
+| `provider` | String | Target banking provider (`"telebirr"` or `"cbe"`). |
+| `phone` | String | Normalized destination mobile phone number. |
+| `scopes` | Array of String | *New signup only*. Requested or default permission scopes assigned to the token. |
+| `verificationId` | String | *Optional*. CBE verification tracking ID needed for OTP validation. |
+
+---
+
+## ApiError
+
+Standard error object returned on HTTP 4xx and 5xx responses:
+
+```json
+{
+  "success": false,
+  "status": 400,
+  "code": "INVALID_AMOUNT",
+  "message": "amount must be a positive number, got: \"0.00\"",
+  "hint": "Check request payload parameters"
+}
+```
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `success` | Boolean | Always `false` on error. |
+| `status` | Integer | HTTP status code (`400`, `401`, `403`, `404`, `409`, `429`, `500`, `502`, `504`). |
+| `code` | String | Machine-readable error identifier for programmatic branching. |
+| `message` | String | Human-readable explanation of why the request failed. |
+| `hint` | String | *Optional*. Recommended action to resolve the issue. |
+| `upstream` | Object | *Optional*. Raw upstream bank gateway error response. |
