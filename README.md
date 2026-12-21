@@ -15,8 +15,6 @@
     <a href="https://docs.bergd.example.com/reference/api/balance">API Reference</a>
 </p>
 
-> **Note:** Full guides, endpoint references, and examples live in the [documentation](https://docs.bergd.example.com).
-
 ```bash
 curl -s -X POST http://localhost:3889/api/money/send \
   -H "Authorization: Bearer bgd_live_..." \
@@ -38,8 +36,6 @@ curl -s -X POST http://localhost:3889/api/money/send \
 npm run auth   # Connect Telebirr / CBE accounts and issue a bgd_... token
 npm start      # Start the REST server on http://127.0.0.1:3889
 ```
-
-For full setup instructions, authentication flows, and all endpoints, see the [documentation](https://docs.bergd.example.com) (or run `npm run docs` locally).
 
 > **Caution:** Unofficial live-banking integration provided as-is. You cannot use the same Telebirr or CBE account in the official mobile app while it is connected here; use a separate account for API access.
 
