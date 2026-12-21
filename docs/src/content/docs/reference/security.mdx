@@ -3,6 +3,8 @@ title: Security & Architecture
 description: Comprehensive security architecture, credential custody, and wire cryptography in Bergd API.
 ---
 
+import SecurityArchitecture from '../../../components/SecurityArchitecture.astro';
+
 `bergd-api` implements an enterprise-grade, defense-in-depth security model designed specifically for financial transactions and self-hosted mobile banking engines.
 
 ---
@@ -11,29 +13,7 @@ description: Comprehensive security architecture, credential custody, and wire c
 
 The platform separates responsibilities into three distinct operational boundaries:
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│ 1. Application Layer (Client Applications)                  │
-│    - Authenticates via scoped Bearer tokens (bgd_...)       │
-│    - Has zero visibility into raw bank PINs or accounts     │
-└──────────────────────────────┬──────────────────────────────┘
-                               │ HTTPS / Scoped REST
-┌──────────────────────────────▼──────────────────────────────┐
-│ 2. Bergd API Gateway Core                                   │
-│    - Constant-time token SHA-256 hash matching & scopes     │
-│    - 1 Token = 1 Bank Account tenant isolation              │
-│    - Fixed-window rate limiter per caller token             │
-│    - AES-256-GCM Vault: dual-key wallet PIN custody         │
-│    - Smart destination auto-routing heuristic               │
-└──────────────────────────────┬──────────────────────────────┘
-                               │ Wire Cryptography / TLS
-┌──────────────────────────────▼──────────────────────────────┐
-│ 3. Upstream Banking Infrastructure                          │
-│    - Telebirr: RSA-OAEP + RSA-PKCS#1 + HMAC-SHA256          │
-│    - CBE: Bearer JWT + E2E Handshake + Device Fingerprint   │
-│    - EthSwitch: National interbank clearing network         │
-└─────────────────────────────────────────────────────────────┘
-```
+<SecurityArchitecture />
 
 ---
 

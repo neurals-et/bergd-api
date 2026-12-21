@@ -1,0 +1,43 @@
+---
+import LanguageSelect from '@astrojs/starlight/components/LanguageSelect.astro';
+import SocialIcons from '@astrojs/starlight/components/SocialIcons.astro';
+import config from 'virtual:starlight/user-config';
+
+const hasSocial = Boolean(config.social?.length);
+const hasI18n = Boolean(config.isMultilingual);
+---
+
+{
+	(hasSocial || hasI18n) && (
+		<div class="mobile-preferences sl-flex">
+			{hasSocial && (
+				<div class="social-icons">
+					<SocialIcons />
+				</div>
+			)}
+			<LanguageSelect />
+		</div>
+	)
+}
+
+<style>
+	@layer starlight.core {
+		.social-icons {
+			display: flex;
+			margin-inline-end: auto;
+			gap: 1rem;
+			align-items: center;
+			padding-block: 1rem;
+		}
+		.social-icons:empty {
+			display: none;
+		}
+		.mobile-preferences {
+			justify-content: space-between;
+			flex-wrap: wrap;
+			border-top: 1px solid var(--sl-color-hairline);
+			column-gap: 1rem;
+			padding: 0.5rem 0;
+		}
+	}
+</style>

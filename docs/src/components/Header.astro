@@ -1,10 +1,12 @@
 ---
 import LanguageSelect from '@astrojs/starlight/components/LanguageSelect.astro';
 import SiteTitle from '@astrojs/starlight/components/SiteTitle.astro';
-import ThemeSelect from '@astrojs/starlight/components/ThemeSelect.astro';
+import config from 'virtual:starlight/user-config';
 
 const route = Astro.locals.starlightRoute;
 const isLanding = route?.entry?.data?.template === 'splash' || route?.hasHero;
+const shouldRenderSearch =
+	config.pagefind || config.components.Search !== '@astrojs/starlight/components/Search.astro';
 ---
 
 {
@@ -13,13 +15,65 @@ const isLanding = route?.entry?.data?.template === 'splash' || route?.hasHero;
 			<div class="title-wrapper sl-flex">
 				<SiteTitle />
 			</div>
-			<div class="sl-hidden md:sl-flex print:hidden right-group">
-				<ThemeSelect />
-				<LanguageSelect />
+			<div class="header-actions sl-flex print:hidden">
+				{shouldRenderSearch && (
+					<button
+						type="button"
+						class="mobile-search-btn md:sl-hidden"
+						aria-label="Search documentation"
+						data-mobile-search-trigger
+					>
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<circle cx="11" cy="11" r="8" />
+							<path d="m21 21-4.35-4.35" />
+						</svg>
+					</button>
+				)}
+				<div class="sl-hidden md:sl-flex right-group">
+					<LanguageSelect />
+				</div>
 			</div>
 		</div>
 	)
 }
+
+<script>
+	document.querySelectorAll<HTMLButtonElement>('[data-mobile-search-trigger]').forEach((btn) => {
+		btn.addEventListener('click', (event) => {
+			// Prevent Starlight's window click-outside listener from catching this same click
+			// and closing the search dialog immediately after opening it.
+			event.stopPropagation();
+
+			const sidebar = document.getElementById('starlight__sidebar') as (HTMLElement & { showPopover?: () => void; hidePopover?: () => void }) | null;
+			const siteSearch = document.querySelector('site-search');
+			const openModalBtn = siteSearch?.querySelector<HTMLButtonElement>('button[data-open-modal]');
+			const dialog = siteSearch?.querySelector('dialog');
+			if (!openModalBtn) return;
+
+			const openedSidebarForSearch = Boolean(sidebar && !sidebar.matches(':popover-open'));
+			if (openedSidebarForSearch && sidebar?.showPopover) {
+				try {
+					sidebar.showPopover();
+				} catch {}
+			}
+			openModalBtn.click();
+
+			if (openedSidebarForSearch && dialog && sidebar?.hidePopover) {
+				dialog.addEventListener(
+					'close',
+					() => {
+						if (sidebar.matches(':popover-open')) {
+							try {
+								sidebar.hidePopover?.();
+							} catch {}
+						}
+					},
+					{ once: true }
+				);
+			}
+		});
+	});
+</script>
 
 <style>
 	@layer starlight.core {
@@ -30,6 +84,7 @@ const isLanding = route?.entry?.data?.template === 'splash' || route?.hasHero;
 			align-items: center;
 			height: 100%;
 			width: 100%;
+			min-width: 0;
 		}
 
 		.title-wrapper {
@@ -39,9 +94,40 @@ const isLanding = route?.entry?.data?.template === 'splash' || route?.hasHero;
 			min-width: 0;
 		}
 
+		.header-actions {
+			align-items: center;
+			gap: 0.75rem;
+			flex-shrink: 0;
+		}
+
+		.mobile-search-btn {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			width: 2.25rem;
+			height: 2.25rem;
+			padding: 0;
+			border: 1px solid var(--sl-color-gray-5);
+			border-radius: 0.25rem;
+			background-color: var(--sl-color-bg-inline-code);
+			color: var(--sl-color-gray-1);
+			cursor: pointer;
+		}
+
+		.mobile-search-btn:hover {
+			border-color: var(--sl-color-accent);
+			color: var(--sl-color-white);
+		}
+
 		.right-group {
 			gap: 1rem;
 			align-items: center;
+		}
+
+		@media (min-width: 50rem) {
+			.mobile-search-btn {
+				display: none;
+			}
 		}
 	}
 </style>

@@ -1,5 +1,5 @@
 ---
-import MobileMenuFooter from '@astrojs/starlight/components/MobileMenuFooter.astro';
+import MobileMenuFooter from './MobileMenuFooter.astro';
 import SidebarPersister from '@astrojs/starlight/components/SidebarPersister.astro';
 import SidebarSublist from '@astrojs/starlight/components/SidebarSublist.astro';
 import Search from '@astrojs/starlight/components/Search.astro';
@@ -79,5 +79,15 @@ const shouldRenderSearch =
 		border-radius: 0 !important;
 		box-shadow: none !important;
 		color: inherit !important;
+	}
+
+	@media (max-width: 49.99rem), (hover: none) {
+		.sidebar-search :global(button[data-open-modal]) {
+			min-height: 2.75rem !important;
+		}
+
+		.sidebar-search :global(button[data-open-modal] > kbd) {
+			display: none !important;
+		}
 	}
 </style>

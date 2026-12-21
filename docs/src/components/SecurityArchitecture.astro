@@ -1,0 +1,57 @@
+<div class="arch-flow not-content" aria-label="Bergd API Security Architecture">
+	<section class="arch-tier">
+		<header class="arch-tier-head">
+			<span class="arch-step">1</span>
+			<div>
+				<h4>Application Layer</h4>
+				<p>Client Applications</p>
+			</div>
+		</header>
+		<ul>
+			<li>Authenticates via scoped Bearer tokens (<code>bgd_...</code>)</li>
+			<li>Zero visibility into raw bank PINs or upstream credentials</li>
+		</ul>
+	</section>
+
+	<div class="arch-connector" aria-hidden="true">
+		<span class="arch-arrow">↓</span>
+		<span class="arch-proto">HTTPS / Scoped REST</span>
+	</div>
+
+	<section class="arch-tier arch-tier-core">
+		<header class="arch-tier-head">
+			<span class="arch-step">2</span>
+			<div>
+				<h4>Bergd API Gateway Core</h4>
+				<p>Self-Hosted Isolation Boundary</p>
+			</div>
+		</header>
+		<ul>
+			<li>Constant-time SHA-256 token verification &amp; scope enforcement</li>
+			<li><code>1 Token = 1 Bank Account</code> tenant isolation</li>
+			<li>Fixed-window rate limiter per caller token</li>
+			<li>AES-256-GCM vault for dual-key wallet PIN custody</li>
+			<li>Destination auto-routing (Telebirr / CBE / EthSwitch)</li>
+		</ul>
+	</section>
+
+	<div class="arch-connector" aria-hidden="true">
+		<span class="arch-arrow">↓</span>
+		<span class="arch-proto">Wire Cryptography / TLS</span>
+	</div>
+
+	<section class="arch-tier">
+		<header class="arch-tier-head">
+			<span class="arch-step">3</span>
+			<div>
+				<h4>Upstream Banking Infrastructure</h4>
+				<p>External Gateways &amp; Clearing</p>
+			</div>
+		</header>
+		<ul>
+			<li><strong>Telebirr:</strong> RSA-OAEP + RSA-PKCS#1 + HMAC-SHA256</li>
+			<li><strong>CBE:</strong> Bearer JWT + E2E handshake + device fingerprint</li>
+			<li><strong>EthSwitch:</strong> National interbank clearing network</li>
+		</ul>
+	</section>
+</div>

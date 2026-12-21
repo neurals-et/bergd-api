@@ -1,0 +1,12 @@
+---
+---
+
+{/* Force single dark theme consistently to prevent light-mode code block mismatches. */}
+<script is:inline>
+	window.StarlightThemeProvider = (() => {
+		document.documentElement.dataset.theme = 'dark';
+		return {
+			updatePickers() {},
+		};
+	})();
+</script>

@@ -1,0 +1,41 @@
+---
+import Default from '@astrojs/starlight/components/MarkdownContent.astro';
+---
+
+<Default><slot /></Default>
+
+<script is:inline>
+	(() => {
+		const host = document.currentScript?.parentElement;
+		const container = host?.querySelector('.sl-markdown-content') || document.querySelector('.sl-markdown-content');
+		if (!container) return;
+		container.querySelectorAll('table').forEach((table) => {
+			if (table.closest('.table-wrap')) return;
+			const headers = Array.from(table.querySelectorAll('thead th')).map((th) =>
+				(th.textContent || '').replace(/\s+/g, ' ').trim()
+			);
+			if (headers.length > 0) {
+				table.querySelectorAll('tbody tr').forEach((tr) => {
+					let col = 0;
+					Array.from(tr.children).forEach((cell) => {
+						if (cell.tagName !== 'TD' && cell.tagName !== 'TH') return;
+						const label = headers[col];
+						if (label) cell.setAttribute('data-label', label);
+						if (!cell.querySelector(':scope > .td-val')) {
+							const val = document.createElement('div');
+							val.className = 'td-val';
+							while (cell.firstChild) val.appendChild(cell.firstChild);
+							cell.appendChild(val);
+						}
+						const span = Number(cell.getAttribute('colspan')) || 1;
+						col += span;
+					});
+				});
+			}
+			const wrap = document.createElement('div');
+			wrap.className = 'table-wrap';
+			table.parentNode?.insertBefore(wrap, table);
+			wrap.appendChild(table);
+		});
+	})();
+</script>

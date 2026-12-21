@@ -54,8 +54,11 @@ export default defineConfig({
       },
       customCss: ['./src/styles/custom.css'],
       components: {
+        ThemeProvider: './src/components/ThemeProvider.astro',
         Header: './src/components/Header.astro',
         Sidebar: './src/components/Sidebar.astro',
+        MarkdownContent: './src/components/MarkdownContent.astro',
+        MobileMenuFooter: './src/components/MobileMenuFooter.astro',
         Footer: './src/components/Footer.astro',
       },
       sidebar: [
