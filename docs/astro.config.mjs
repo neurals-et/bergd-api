@@ -31,6 +31,7 @@ function separateViteCacheByCommand() {
 }
 
 export default defineConfig({
+  site: 'https://bergd-api.vercel.app',
   // Code styling: Starlight default (starlight-dark/light): matches the theme.
   vite: {
     // Pre-bundle the animation libs up-front so the dep-optimizer hash stays

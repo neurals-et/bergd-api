@@ -1,5 +1,5 @@
 <p align="center">
-    <a href="https://docs.bergd.example.com">
+    <a href="https://bergd-api.vercel.app">
         <img src="docs/public/favicon.svg" alt="bergd-api" width="96">
     </a>
     <br>
@@ -8,11 +8,11 @@
 <p align="center">
     Build transfers, quotes, balances, and verification for Telebirr and Commercial Bank of Ethiopia.
     <br>
-    <a href="https://docs.bergd.example.com">Documentation</a>
+    <a href="https://bergd-api.vercel.app">Documentation</a>
     ·
-    <a href="https://docs.bergd.example.com/introduction">Quick Start</a>
+    <a href="https://bergd-api.vercel.app/introduction">Quick Start</a>
     ·
-    <a href="https://docs.bergd.example.com/reference/api/balance">API Reference</a>
+    <a href="https://bergd-api.vercel.app/reference/api/balance">API Reference</a>
     ·
     <a href="https://github.com/neurals-et/bergd-api/releases">Releases</a>
 </p>
