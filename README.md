@@ -13,6 +13,8 @@
     <a href="https://docs.bergd.example.com/introduction">Quick Start</a>
     ·
     <a href="https://docs.bergd.example.com/reference/api/balance">API Reference</a>
+    ·
+    <a href="https://github.com/neurals-et/bergd-api/releases">Releases</a>
 </p>
 
 ```bash
@@ -41,4 +43,4 @@ npm start      # Start the REST server on http://127.0.0.1:3889
 
 ### License
 
-[MIT](LICENSE)
+[MIT](LICENSE) · [Changelog](CHANGELOG.md)

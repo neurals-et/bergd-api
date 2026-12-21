@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
+import { APP_VERSION } from "../../src/core/utils.js"
 import path from "node:path"
 import os from "node:os"
 import { startServer } from "../../src/server.js"
@@ -178,6 +179,8 @@ test("server integration: GET /health returns multi-provider status", async () =
   assert.equal(json.success, true)
   assert.equal(json.status, 200)
   assert.ok(json.data.service.startsWith("bergd-api/"))
+  assert.equal(json.data.version, APP_VERSION)
+  assert.equal(json.data.service, `bergd-api/${APP_VERSION}`)
   assert.ok(json.data.providers.telebirr)
   assert.ok(json.data.providers.cbe)
   assert.equal(json.data.providers.cbe.authenticated, true)
@@ -191,6 +194,8 @@ test("server integration: GET / returns endpoint discovery catalog", async () =>
   assert.equal(resp.status, 200)
   const json = await resp.json()
   assert.ok(json.service.startsWith("bergd-api/"))
+  assert.equal(json.version, APP_VERSION)
+  assert.equal(json.service, `bergd-api/${APP_VERSION}`)
   assert.ok(json.endpoints.unified)
   assert.ok(json.endpoints.telebirr)
   assert.ok(json.endpoints.cbe)

@@ -9,7 +9,7 @@ import http from "node:http"
 
 import { loadConfig, saveConfig } from "./core/config.js"
 import { walletSecretKey, findCallerTokenRecord } from "./core/vault.js"
-import { formatAmount, maskPhone, extractCallerToken } from "./core/utils.js"
+import { formatAmount, maskPhone, extractCallerToken, APP_VERSION } from "./core/utils.js"
 import { facade } from "./core/facade.js"
 import { log } from "./core/log.js"
 
@@ -18,7 +18,8 @@ import { TELEBIRR_ROUTES, resolveWalletPin, tryAutoPersistPin } from "./provider
 import { CBE_ROUTES } from "./providers/cbe/routes.js"
 import { isCbeAccount, normalizeCbeLookup } from "./providers/cbe/helpers.js"
 
-const SERVER_NAME = "bergd-api/2.0.0"
+const SERVER_VERSION = APP_VERSION
+const SERVER_NAME = `bergd-api/${SERVER_VERSION}`
 const MAX_BODY = 1024 * 1024 // 1 MB
 
 // Deployment settings
@@ -631,6 +632,7 @@ function handleHealth(ctx) {
   return ctx.ok({
     data: {
       service: SERVER_NAME,
+      version: SERVER_VERSION,
       uptimeSec: Math.round((Date.now() - startedAt) / 1000),
       providers: {
         telebirr: {
@@ -710,7 +712,7 @@ const ENDPOINT_CATALOG = {
 const ROUTES = [
   // Root discovery & health
   { method: "GET",    pattern: /^\/$/,                                         auth: "none",    handler: (ctx) =>
-      sendJson(ctx.res, 200, { service: SERVER_NAME, endpoints: ENDPOINT_CATALOG }) },
+      sendJson(ctx.res, 200, { service: SERVER_NAME, version: SERVER_VERSION, endpoints: ENDPOINT_CATALOG }) },
   { method: "GET",    pattern: /^\/health$/,                                   auth: "none",    handler: handleHealth },
 
   // Unified banking endpoints
@@ -774,7 +776,7 @@ export function startServer({ port = 3889, host = "127.0.0.1", logRequests = tru
     // Public health check and root discovery bypass per-call auth
     if (req.method === "GET" && (pathName === "/health" || pathName === "/")) {
       if (pathName === "/") {
-        return sendJson(res, 200, { service: SERVER_NAME, endpoints: ENDPOINT_CATALOG })
+        return sendJson(res, 200, { service: SERVER_NAME, version: SERVER_VERSION, endpoints: ENDPOINT_CATALOG })
       }
       const ctx = {
         req, res, query: url.searchParams, body: {},

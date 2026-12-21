@@ -17,7 +17,7 @@ import {
   encryptPinForStorage,
   walletSecretKey,
 } from "../src/core/vault.js"
-import { normalizePhone, maskPhone } from "../src/core/utils.js"
+import { normalizePhone, maskPhone, APP_VERSION } from "../src/core/utils.js"
 import { TelebirrClient } from "../src/providers/telebirr/client.js"
 import { isSuccessCode } from "../src/providers/telebirr/helpers.js"
 import { CbeClient } from "../src/providers/cbe/client.js"
@@ -1114,6 +1114,27 @@ function pruneUnlinkedTokens(maxAgeHours = 24) {
 
 async function main() {
   const args = process.argv.slice(2)
+
+  if (args.includes("--version") || args.includes("-v")) {
+    console.log(`bergd-auth v${APP_VERSION}`)
+    process.exit(0)
+  }
+
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log(`bergd-auth v${APP_VERSION}
+
+Usage:
+  bergd-auth [options]
+
+Options:
+  --list              List active, unlinked, and revoked API keys
+  --delete <id>       Permanently delete a revoked key by ID
+  --prune-revoked     Permanently delete all revoked keys
+  --prune [hours]     Remove unlinked keys older than N hours (default: 24, 0 = all)
+  -v, --version       Print version and exit
+  -h, --help          Print help and exit`)
+    process.exit(0)
+  }
 
   if (args.includes("--list")) {
     await listTokensFlow(null, { showHeader: true })

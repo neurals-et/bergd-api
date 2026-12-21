@@ -6,9 +6,11 @@ import path from "node:path"
 import os from "node:os"
 import fs from "node:fs"
 import { resolveStableDeviceId } from "../../src/providers/telebirr/client.js"
+import { APP_VERSION } from "../../src/core/utils.js"
 
 const execFileAsync = promisify(execFile)
 const CLI_PATH = path.resolve(process.cwd(), "bin/auth.js")
+const SERVER_ENTRY = path.resolve(process.cwd(), "index.js")
 
 test("cli: --list prints active, unlinked, and revoked accounts in one table", async () => {
   const tmpConfig = path.join(os.tmpdir(), `test-cli-${Date.now()}-${Math.random().toString(36).slice(2)}.json`)
@@ -108,4 +110,17 @@ test("telebirr: resolveStableDeviceId generates and reuses persistent device IDs
 
   const fromRoot = resolveStableDeviceId(null, {}, { deviceId: "root_dev_9999" })
   assert.equal(fromRoot, "root_dev_9999")
+})
+
+test("cli: --version prints single-source package version for server and auth CLI", async () => {
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "package.json"), "utf8"))
+  assert.equal(APP_VERSION, pkg.version)
+
+  const [{ stdout: authOut }, { stdout: apiOut }] = await Promise.all([
+    execFileAsync("node", [CLI_PATH, "--version"]),
+    execFileAsync("node", [SERVER_ENTRY, "--version"]),
+  ])
+
+  assert.equal(authOut.trim(), `bergd-auth v${pkg.version}`)
+  assert.equal(apiOut.trim(), `bergd-api v${pkg.version}`)
 })

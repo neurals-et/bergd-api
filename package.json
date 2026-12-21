@@ -1,6 +1,6 @@
 {
   "name": "bergd-api",
-  "version": "2.0.0",
+  "version": "0.1.0-beta.1",
   "description": "Universal Ethiopian Banking & Mobile Money REST API (Telebirr & Commercial Bank of Ethiopia CBE) with zero runtime dependencies",
   "type": "module",
   "main": "index.js",
@@ -8,6 +8,22 @@
     "bergd-api": "./index.js",
     "bergd-auth": "./bin/auth.js"
   },
+  "files": [
+    "index.js",
+    "bin/",
+    "src/",
+    "CHANGELOG.md",
+    "LICENSE",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/neurals-et/bergd-api.git"
+  },
+  "bugs": {
+    "url": "https://github.com/neurals-et/bergd-api/issues"
+  },
+  "homepage": "https://github.com/neurals-et/bergd-api#readme",
   "scripts": {
     "start": "node index.js",
     "auth": "node bin/auth.js",

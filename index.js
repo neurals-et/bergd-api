@@ -16,6 +16,29 @@
 import { startServer } from "./src/server.js"
 import { log } from "./src/core/log.js"
 import { loadConfig, loadEnv } from "./src/core/config.js"
+import { APP_VERSION } from "./src/core/utils.js"
+
+const args = process.argv.slice(2)
+if (args.includes("--version") || args.includes("-v")) {
+  console.log(`bergd-api v${APP_VERSION}`)
+  process.exit(0)
+}
+if (args.includes("--help") || args.includes("-h")) {
+  console.log(`bergd-api v${APP_VERSION}
+
+Usage:
+  bergd-api [options]
+
+Options:
+  -v, --version   Print version and exit
+  -h, --help      Print help and exit
+
+Environment:
+  BERGD_PORT / PORT       HTTP port (default: 3889)
+  BERGD_HOST              Bind host (default: 127.0.0.1)
+  BERGD_WALLET_SECRET     Optional server secret for dual-key PIN custody`)
+  process.exit(0)
+}
 
 loadEnv()
 const cfg = loadConfig()

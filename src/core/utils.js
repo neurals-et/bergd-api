@@ -5,6 +5,20 @@
  */
 
 import crypto from "node:crypto"
+import fs from "node:fs"
+
+function readPackageVersion() {
+  try {
+    const raw = fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8")
+    const parsed = JSON.parse(raw)
+    if (typeof parsed?.version === "string" && parsed.version.trim()) {
+      return parsed.version.trim()
+    }
+  } catch {}
+  return "0.1.0-beta.1"
+}
+
+export const APP_VERSION = readPackageVersion()
 
 /**
  * Normalize any Ethiopian phone format to international "2519xxxxxxxx" or "2517xxxxxxxx".
