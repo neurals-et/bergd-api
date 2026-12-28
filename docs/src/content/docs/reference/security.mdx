@@ -1,19 +1,31 @@
 ---
 title: Security & Architecture
-description: Comprehensive security architecture, credential custody, and wire cryptography in Bergd API.
+description: How Bergd API handles caller auth, encrypted PIN storage, rate limits, and upstream bank cryptography.
 ---
 
-import SecurityArchitecture from '../../../components/SecurityArchitecture.astro';
-
-`bergd-api` implements an enterprise-grade, defense-in-depth security model designed specifically for financial transactions and self-hosted mobile banking engines.
+`bergd-api` keeps bank credentials on your server and isolates each connected account behind its own scoped `bgd_...` token. Tokens are stored as SHA-256 hashes, saved PINs are encrypted with AES-256-GCM, and upstream calls use each bank's wire crypto.
 
 ---
 
 ## Architecture Overview
 
-The platform separates responsibilities into three distinct operational boundaries:
+Requests flow from your app, through your self-hosted Bergd gateway, to the upstream banks:
 
-<SecurityArchitecture />
+1. **Client applications**
+   - Authenticate over HTTPS with scoped Bearer tokens (`bgd_...`).
+   - Never see raw bank PINs or upstream credentials.
+
+2. **Bergd API gateway**
+   - Constant-time SHA-256 token verification and scope enforcement.
+   - `1 Token = 1 Bank Account` tenant isolation.
+   - Fixed-window rate limiter per caller token.
+   - AES-256-GCM storage for dual-key wallet PIN custody.
+   - Destination auto-routing (Telebirr / CBE / EthSwitch).
+
+3. **Upstream banking gateways** (over TLS and each bank's wire crypto)
+   - **Telebirr:** RSA-OAEP + RSA-PKCS#1 + HMAC-SHA256.
+   - **CBE:** Bearer JWT + E2E handshake + device fingerprint.
+   - **EthSwitch:** National interbank clearing network.
 
 ---
 
