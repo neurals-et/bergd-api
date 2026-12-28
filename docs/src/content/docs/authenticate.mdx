@@ -88,7 +88,7 @@ Caller tokens restrict which banking operations downstream services are allowed 
 | `send` | Request transfer quotes and execute P2P / CBE transfers |
 | `receive` | Create, poll, and cancel payment requests (Telebirr) |
 | `bank` | Perform interbank transfers and verify recipient bank accounts via EthSwitch |
-| `raw` | Pass-through raw gateway requests (when explicitly authorized) |
+| `raw` | Pass-through raw Telebirr (`/api/telebirr/raw`) and CBE (`/api/cbe/raw`) `v1/*` gateway requests (must be granted explicitly) |
 
 ---
 
@@ -132,7 +132,7 @@ npm run auth
    - Enter the 6-digit OTP code received.
    - Optionally enter your 4–12 digit Telebirr PIN (masked with `•`, press Enter to skip); it is stored encrypted at rest using AES-256-GCM derived from your `bgd_...` token (and `BERGD_WALLET_SECRET` when set) so expired sessions can auto-reauth without SMS OTP.
 3. **Select Permissions (Scopes)**:
-   - Choose a preset: Full access (`read, send, receive, bank`), Read & receive (`read, receive`), Read & send (`read, send, bank`), Read only (`read`), or Custom.
+   - Choose a preset: Full access (`read, send, receive, bank`), Read & receive (`read, receive`), Read & send (`read, send, bank`), Read only (`read`), Full + raw (`read, send, receive, bank, raw`), or Custom (for example `read,raw` when calling [`POST /api/telebirr/raw` or `POST /api/cbe/raw`](/reference/api/raw)).
 4. **API Key Ready**:
    - The CLI binds a dedicated `deviceId` to the account and prints your new `bgd_...` API key:
 
@@ -163,7 +163,7 @@ npm run auth
    - Enter the 6-digit SMS OTP code.
    - Enter your account passphrase (required to complete 2FA verification).
 3. **Select Permissions (Scopes)**:
-   - Choose the permission preset or custom scopes for this token.
+   - Choose the permission preset or custom scopes for this token (`Full access` omits `raw` by default; pick `Full + raw` or `Custom` to enable `/api/cbe/raw`).
 4. **API Key Ready**:
    - Issues the `bgd_...` API key bound to your account number and saves your 6-month device trust token.
 
@@ -177,7 +177,7 @@ npm run auth
 
 ## 2. Bank-Verified HTTP Signup (REST API)
 
-Start signup directly over HTTP. Step 1 triggers the bank's SMS OTP and returns a new unlinked `bgd_...` token (optional `name` and `scopes` default to `["read", "send", "receive", "bank"]`). Pass that same token as `Authorization: Bearer bgd_...` in the remaining steps to link the bank account.
+Start signup directly over HTTP. Step 1 triggers the bank's SMS OTP and returns a new unlinked `bgd_...` token (optional `name` and `scopes` default to `["read", "send", "receive", "bank"]`). Include `"raw"` in `scopes` explicitly (for example `["read", "raw"]`) if the key needs access to [`/api/telebirr/raw` or `/api/cbe/raw`](/reference/api/raw). Pass that same token as `Authorization: Bearer bgd_...` in the remaining steps to link the bank account.
 
 Unlinked tokens appear alongside active and revoked keys in `npm run auth -- --list` (`○ unlinked`) and return `401 ACCOUNT_NOT_LINKED` on banking routes until verification finishes.
 

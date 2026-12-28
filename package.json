@@ -1,6 +1,6 @@
 {
   "name": "bergd-api",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "description": "Universal Ethiopian Banking & Mobile Money REST API (Telebirr & Commercial Bank of Ethiopia CBE) with zero runtime dependencies",
   "type": "module",
   "main": "index.js",

@@ -375,7 +375,8 @@ async function promptScopes(rl, subtitle, stepNum = 3, totalSteps = 3) {
     ["2", "Read & receive", "read, receive", ["read", "receive"]],
     ["3", "Read & send", "read, send, bank", ["read", "send", "bank"]],
     ["4", "Read only", "read", ["read"]],
-    ["5", "Custom", "choose individual scopes", null],
+    ["5", "Full + raw", "read, send, receive, bank, raw", ["read", "send", "receive", "bank", "raw"]],
+    ["6", "Custom", "choose individual scopes", null],
   ]
 
   for (const [num, label, desc] of presets) {
@@ -385,10 +386,10 @@ async function promptScopes(rl, subtitle, stepNum = 3, totalSteps = 3) {
 
   const valid = ["read", "send", "receive", "bank", "raw"]
   while (true) {
-    const choice = (await ask(rl, "Select", { hint: "[1-5, default 1]" })).trim() || "1"
+    const choice = (await ask(rl, "Select", { hint: "[1-6, default 1]" })).trim() || "1"
     const match = presets.find(([num]) => num === choice)
     if (!match) {
-      noteErr("Enter a number from 1 to 5.")
+      noteErr("Enter a number from 1 to 6.")
       continue
     }
     if (match[3]) {

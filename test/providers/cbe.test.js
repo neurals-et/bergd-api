@@ -508,3 +508,52 @@ test("cbe client: error contracts for non-JSON, 5xx upstream and rejected auth",
     badPin.restore()
   }
 })
+
+test("cbe client: raw() validates endpoint/method and forwards query, body, and twoFactor options", async () => {
+  const mock = interceptFetch((call) => {
+    if (call.url.includes("v1/custom/action")) {
+      return json({ status: "SUCCESS", echoed: call.body })
+    }
+    return json({ status: "SUCCESS", items: [1, 2] })
+  })
+  try {
+    const client = new CbeClient({
+      apiBase: "https://test.cbe.local/api",
+      token: "cbe_jwt",
+      twoFactorToken: "cbe_2fa_tok",
+    })
+
+    const getRes = await client.raw("/v1/accounts", {
+      query: { page: 2, empty: "", skip: null },
+    })
+    assert.deepEqual(getRes.items, [1, 2])
+    assert.equal(mock.calls[0].method, "GET")
+    assert.equal(mock.calls[0].url, "https://test.cbe.local/api/v1/accounts?page=2")
+    assert.equal(mock.calls[0].body, null)
+    assert.equal(mock.calls[0].headers["X-2FA-Token"], "cbe_2fa_tok")
+
+    const postRes = await client.raw("v1/custom/action", {
+      method: "post",
+      body: { amount: 25 },
+      twoFactor: false,
+    })
+    assert.deepEqual(postRes.echoed, { amount: 25 })
+    assert.equal(mock.calls[1].method, "POST")
+    assert.equal(mock.calls[1].headers["X-2FA-Token"], undefined)
+
+    for (const badEndpoint of ["", "v2/accounts", "https://evil.com/v1/x", "v1/../secret", "v1\\win", `v1/${"a".repeat(180)}`]) {
+      await assert.rejects(() => client.raw(badEndpoint), {
+        code: "BAD_ENDPOINT",
+        status: 400,
+      })
+    }
+
+    await assert.rejects(() => client.raw("v1/accounts", { method: "TRACE" }), {
+      code: "BAD_METHOD",
+      status: 400,
+    })
+    assert.equal(mock.calls.length, 2)
+  } finally {
+    mock.restore()
+  }
+})

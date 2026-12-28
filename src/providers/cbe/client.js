@@ -969,6 +969,57 @@ export class CbeClient {
     })
   }
 
+  /**
+   * Call an arbitrary authenticated CBE mobile gateway `v1/*` endpoint.
+   */
+  async raw(endpoint, { method = "GET", query = null, body = null, twoFactor = true } = {}) {
+    if (typeof endpoint !== "string") {
+      const e = new Error("endpoint must be a non-empty string starting with 'v1/'")
+      e.status = 400
+      e.code = "BAD_ENDPOINT"
+      throw e
+    }
+    const clean = endpoint.trim().replace(/^\/+/, "")
+    if (
+      !clean ||
+      clean.length > 180 ||
+      clean.includes("://") ||
+      clean.includes("..") ||
+      clean.includes("\\") ||
+      /[\r\n]/.test(clean) ||
+      !/^v1\//.test(clean)
+    ) {
+      const e = new Error("raw endpoint must match /^v1\\// without scheme or path traversal")
+      e.status = 400
+      e.code = "BAD_ENDPOINT"
+      throw e
+    }
+
+    const m = String(method || "GET").trim().toUpperCase()
+    if (!["GET", "POST", "PUT", "DELETE", "PATCH"].includes(m)) {
+      const e = new Error("raw method must be one of GET, POST, PUT, DELETE, PATCH")
+      e.status = 400
+      e.code = "BAD_METHOD"
+      throw e
+    }
+
+    let target = clean
+    if (query && typeof query === "object" && !Array.isArray(query)) {
+      const params = new URLSearchParams()
+      for (const [k, v] of Object.entries(query)) {
+        if (v !== undefined && v !== null && v !== "") params.set(k, String(v))
+      }
+      const qs = params.toString()
+      if (qs) target += (target.includes("?") ? "&" : "?") + qs
+    }
+
+    return this._request(target, {
+      method: m,
+      body: m === "GET" ? null : (body ?? null),
+      twoFactor: twoFactor !== false,
+    })
+  }
+
   getSupportedBanks() {
     return SUPPORTED_EXTERNAL_BANKS
   }

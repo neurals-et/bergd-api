@@ -81,6 +81,7 @@ export default defineConfig({
             { label: 'Available Banks', link: '/reference/api/banks' },
             { label: 'Verify Bank Account', link: '/reference/api/banks-verify' },
             { label: 'Get History', link: '/reference/api/history' },
+            { label: 'Raw Gateway Pass-Through', link: '/reference/api/raw' },
           ],
         },
         {

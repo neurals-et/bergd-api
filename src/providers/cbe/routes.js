@@ -945,6 +945,23 @@ export async function handleCbeReceipt(ctx) {
   return ctx.ok({ data: res })
 }
 
+export async function handleCbeRaw(ctx) {
+  const endpoint = ctx.body.endpoint
+  if (!endpoint || typeof endpoint !== "string") {
+    return ctx.fail(400, "INVALID_ENDPOINT", "body.endpoint is required (e.g. 'v1/accounts')")
+  }
+  const { method = "GET", query = null, body = null, twoFactor = true } = ctx.body
+  const raw = await getCbeClient(ctx).raw(endpoint, { method, query, body, twoFactor })
+  if (raw?.status === "ERROR" || raw?.status === "FAIL") {
+    return ctx.bizError(raw, raw?.message || raw?.error || "Raw CBE gateway request failed")
+  }
+  return ctx.ok({
+    code: String(raw?.status || "OK"),
+    message: raw?.message || "ok",
+    data: raw,
+  })
+}
+
 export const CBE_ROUTES = [
   { method: "GET",    pattern: /^\/api\/cbe\/session$/,                       auth: "none", scope: "read",                       handler: handleCbeSession },
   { method: "POST",   pattern: /^\/api\/cbe\/session\/pin$/,                   auth: "none",                  allowSignup: true,  handler: handleCbePinLogin },
@@ -961,4 +978,5 @@ export const CBE_ROUTES = [
   { method: "POST",   pattern: /^\/api\/cbe\/transfers\/internal$/,           auth: "cbe-session", scope: "send", handler: handleCbeTransferInternal },
   { method: "POST",   pattern: /^\/api\/cbe\/transfers\/external$/,           auth: "cbe-session", scope: "bank", handler: handleCbeTransferExternal },
   { method: "GET",    pattern: /^\/api\/cbe\/receipt\/([^/]+)$/,              auth: "none",                       handler: handleCbeReceipt },
+  { method: "POST",   pattern: /^\/api\/cbe\/raw$/,                           auth: "cbe-session", scope: "raw",  handler: handleCbeRaw },
 ]

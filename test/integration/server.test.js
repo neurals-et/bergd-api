@@ -956,3 +956,136 @@ test("server integration: CBE HTTP signup issues an unlinked bgd_ token on PIN a
     cbeRequirePassphrase = false
   }
 })
+
+test("server integration: /api/cbe/raw and /api/telebirr/raw enforce raw scope and validate requests", async () => {
+  const cbeNoRaw = createLinkedCallerToken("cbe-no-raw", "cbe", {
+    accountNumber: "1000123456789",
+    accessToken: "cbe_session_tok",
+    twoFactorToken: "cbe_2fa_raw_test",
+    phone: "251911000000",
+  })
+  const cbeRaw = createLinkedCallerToken("cbe-with-raw", "cbe", {
+    accountNumber: "1000123456789",
+    accessToken: "cbe_session_tok",
+    twoFactorToken: "cbe_2fa_raw_test",
+    phone: "251911000000",
+  }, ["read", "raw"])
+  const tbNoRaw = createLinkedCallerToken("tb-no-raw", "telebirr", {
+    phone: "251911223344",
+    token: "tb_mock_session_token_raw",
+  })
+  const tbRaw = createLinkedCallerToken("tb-with-raw", "telebirr", {
+    phone: "251911223344",
+    token: "tb_mock_session_token_raw",
+  }, ["read", "raw"])
+
+  // 1. Default scopes fail closed with 403 SCOPE_REQUIRED
+  const denyCbe = await fetch(`${baseUrl}/api/cbe/raw`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${cbeNoRaw}` },
+    body: JSON.stringify({ endpoint: "v1/accounts" }),
+  })
+  assert.equal(denyCbe.status, 403)
+  assert.equal((await denyCbe.json()).code, "SCOPE_REQUIRED")
+
+  const denyTb = await fetch(`${baseUrl}/api/telebirr/raw`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${tbNoRaw}` },
+    body: JSON.stringify({ endpoint: "v1/queryBalance", body: {} }),
+  })
+  assert.equal(denyTb.status, 403)
+  assert.equal((await denyTb.json()).code, "SCOPE_REQUIRED")
+
+  // 2. Provider mismatch rejects cross-provider calls even with raw scope
+  const wrongProviderCbe = await fetch(`${baseUrl}/api/cbe/raw`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${tbRaw}` },
+    body: JSON.stringify({ endpoint: "v1/accounts" }),
+  })
+  assert.equal(wrongProviderCbe.status, 400)
+  assert.equal((await wrongProviderCbe.json()).code, "PROVIDER_MISMATCH")
+
+  // 3. Input validation errors return 400
+  const missingEp = await fetch(`${baseUrl}/api/cbe/raw`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${cbeRaw}` },
+    body: JSON.stringify({}),
+  })
+  assert.equal(missingEp.status, 400)
+  assert.equal((await missingEp.json()).code, "INVALID_ENDPOINT")
+
+  const badEp = await fetch(`${baseUrl}/api/cbe/raw`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${cbeRaw}` },
+    body: JSON.stringify({ endpoint: "https://evil.example/v1/accounts" }),
+  })
+  assert.equal(badEp.status, 400)
+  assert.equal((await badEp.json()).code, "BAD_ENDPOINT")
+
+  const badMethod = await fetch(`${baseUrl}/api/cbe/raw`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${cbeRaw}` },
+    body: JSON.stringify({ endpoint: "v1/accounts", method: "CONNECT" }),
+  })
+  assert.equal(badMethod.status, 400)
+  assert.equal((await badMethod.json()).code, "BAD_METHOD")
+
+  // 4. Valid CBE raw call forwards method, query, headers, and upstream JSON (plus ERROR propagation)
+  const origMockFetch = globalThis.fetch
+  const captured = []
+  let forceCbeBizError = false
+  globalThis.fetch = async (url, opts = {}) => {
+    const urlStr = String(url)
+    if (!urlStr.includes("127.0.0.1") && !urlStr.includes("localhost") && urlStr.includes("v1/custom/cbe-check")) {
+      captured.push({ url: urlStr, method: opts.method || "GET", headers: opts.headers || {}, body: opts.body || null })
+      if (forceCbeBizError) {
+        return new Response(JSON.stringify({ status: "ERROR", message: "Feature disabled" }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ status: "SUCCESS", customFlag: true }), { status: 200 })
+    }
+    return origMockFetch(url, opts)
+  }
+  try {
+    const okCbe = await fetch(`${baseUrl}/api/cbe/raw`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${cbeRaw}` },
+      body: JSON.stringify({ endpoint: "v1/custom/cbe-check", method: "GET", query: { tab: "limits" }, twoFactor: false }),
+    })
+    assert.equal(okCbe.status, 200)
+    const okCbeJson = await okCbe.json()
+    assert.equal(okCbeJson.data.customFlag, true)
+    assert.ok(captured[0].url.includes("v1/custom/cbe-check?tab=limits"))
+    assert.equal(captured[0].method, "GET")
+    assert.equal(captured[0].headers["X-2FA-Token"], undefined)
+
+    forceCbeBizError = true
+    const errCbe = await fetch(`${baseUrl}/api/cbe/raw`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${cbeRaw}` },
+      body: JSON.stringify({ endpoint: "v1/custom/cbe-check", method: "POST", body: { x: 1 } }),
+    })
+    assert.equal(errCbe.status, 400)
+    const errCbeJson = await errCbe.json()
+    assert.equal(errCbeJson.code, "ERROR")
+    assert.equal(errCbeJson.message, "Feature disabled")
+    assert.equal(captured[1].headers["X-2FA-Token"], "cbe_2fa_raw_test")
+  } finally {
+    globalThis.fetch = origMockFetch
+  }
+
+  // 5. Valid Telebirr raw call and root discovery listing
+  const okTb = await fetch(`${baseUrl}/api/telebirr/raw`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${tbRaw}` },
+    body: JSON.stringify({ endpoint: "v1/queryBalance", body: {} }),
+  })
+  assert.equal(okTb.status, 200)
+  const okTbJson = await okTb.json()
+  assert.equal(okTbJson.success, true)
+  assert.ok(okTbJson.data)
+
+  const rootRes = await fetch(`${baseUrl}/`)
+  assert.equal(rootRes.status, 200)
+  const rootJson = await rootRes.json()
+  assert.ok(rootJson.endpoints.cbe.some((line) => line.includes("/api/cbe/raw")))
+})

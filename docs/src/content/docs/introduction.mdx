@@ -293,6 +293,7 @@ Not every banking feature is supported by every provider.
 | **Transaction Activity** | [`GET /api/history`](/reference/api/history) | Supported | Supported | Activity feed with pagination and category filtering |
 | **Receipt Verification** | [`GET /api/history/:id`](/reference/api/history#get-transaction-detail-get-apihistoryid) | Supported | Supported | Public transaction receipt or detail lookup |
 | **Payment Verification** | [`POST /api/money/receive`](/money/receiving) | Supported | Supported | Verify received payments by receipt ID or history scan |
+| **Raw Gateway** | [`POST /api/cbe/raw` & `/api/telebirr/raw`](/reference/api/raw) | Supported | Supported | Custom `v1/*` upstream pass-through (requires explicit `raw` scope) |
 
 ---
 ## Documentation Navigation

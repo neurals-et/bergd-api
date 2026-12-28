@@ -1,0 +1,215 @@
+---
+title: Raw Gateway Pass-Through
+description: Send authenticated requests directly to upstream Telebirr or CBE mobile gateway v1/* endpoints.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import ProviderSupport from '../../../../components/ProviderSupport.astro';
+
+<ProviderSupport providers={['telebirr', 'cbe']} />
+
+Call any upstream Telebirr (`POST /api/telebirr/raw`) or Commercial Bank of Ethiopia (`POST /api/cbe/raw`) mobile gateway `v1/*` endpoint using your caller token's active session, encrypted device headers, and signing flow.
+
+**Auth:** Caller token with explicit `raw` scope (`Authorization: Bearer bgd_...`).
+
+## Prerequisite: Generating a `raw`-Scoped Token
+
+Neither default CLI Preset 1 (`Full access`) nor default HTTP signups grant `raw`. Request it explicitly when creating the API key:
+
+- **CLI (`npm run auth`):** Choose **Preset 5 (`Full + raw`)** for all scopes including `raw`, or **Preset 6 (`Custom`)** and enter scopes such as `read,raw`.
+- **HTTP Signup:** Pass `"raw"` in the `scopes` array when starting [`POST /api/telebirr/session/otp/request` or `POST /api/cbe/session/pin`](/authenticate#2-bank-verified-http-signup-rest-api) (for example `"scopes": ["read", "raw"]`).
+
+Tokens without `raw` fail closed with `403 Forbidden` (`SCOPE_REQUIRED`).
+
+---
+
+## `POST /api/cbe/raw`
+
+Forward an arbitrary `GET`, `POST`, `PUT`, `DELETE`, or `PATCH` request to CBE's mobile banking gateway (`/api/v1/*`) using the linked account's Bearer JWT, device metadata, and optional `X-2FA-Token`.
+
+<Tabs>
+  <TabItem label="cURL">
+    ```bash
+    curl -s -X POST http://localhost:3889/api/cbe/raw \
+      -H "Authorization: Bearer bgd_live_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "endpoint": "v1/accounts",
+        "method": "GET"
+      }'
+    ```
+  </TabItem>
+  <TabItem label="Node.js">
+    ```javascript
+    const res = await fetch('http://localhost:3889/api/cbe/raw', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer bgd_live_...',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        endpoint: 'v1/accounts',
+        method: 'GET'
+      })
+    });
+    const data = await res.json();
+    console.log(data);
+    ```
+  </TabItem>
+  <TabItem label="Python">
+    ```python
+    import requests
+
+    headers = {'Authorization': 'Bearer bgd_live_...'}
+    payload = {
+        'endpoint': 'v1/accounts',
+        'method': 'GET',
+    }
+    res = requests.post('http://localhost:3889/api/cbe/raw', headers=headers, json=payload)
+    print(res.json())
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```go
+    package main
+
+    import (
+        "bytes"
+        "encoding/json"
+        "net/http"
+    )
+
+    func main() {
+        payload := map[string]any{
+            "endpoint": "v1/accounts",
+            "method":   "GET",
+        }
+        body, _ := json.Marshal(payload)
+        req, _ := http.NewRequest("POST", "http://localhost:3889/api/cbe/raw", bytes.NewBuffer(body))
+        req.Header.Set("Authorization", "Bearer bgd_live_...")
+        req.Header.Set("Content-Type", "application/json")
+        client := &http.Client{}
+        client.Do(req)
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+### Request Parameters (`POST /api/cbe/raw`)
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `endpoint` | `string` | Yes | | Upstream path starting with `v1/` (max 180 characters; schemes like `://`, `..`, `\`, and newlines are rejected) |
+| `method` | `string` | No | `"GET"` | HTTP method: `GET`, `POST`, `PUT`, `DELETE`, or `PATCH` |
+| `query` | `object` | No | `null` | Key-value query parameters appended to the upstream URL (`null`, `undefined`, and empty strings are omitted) |
+| `body` | `any` | No | `null` | JSON request payload sent upstream when `method` is not `GET` |
+| `twoFactor` | `boolean` | No | `true` | Attach the stored `X-2FA-Token` header when available. Set to `false` to omit 2FA headers |
+
+---
+
+## `POST /api/telebirr/raw`
+
+Forward a signed AppCube gateway `POST` request to a Telebirr `v1/*` endpoint (`/api/raw` is also accepted as an alias for Telebirr caller tokens).
+
+<Tabs>
+  <TabItem label="cURL">
+    ```bash
+    curl -s -X POST http://localhost:3889/api/telebirr/raw \
+      -H "Authorization: Bearer bgd_live_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "endpoint": "v1/queryBalance",
+        "body": {}
+      }'
+    ```
+  </TabItem>
+  <TabItem label="Node.js">
+    ```javascript
+    const res = await fetch('http://localhost:3889/api/telebirr/raw', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer bgd_live_...',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        endpoint: 'v1/queryBalance',
+        body: {}
+      })
+    });
+    const data = await res.json();
+    console.log(data);
+    ```
+  </TabItem>
+  <TabItem label="Python">
+    ```python
+    import requests
+
+    headers = {'Authorization': 'Bearer bgd_live_...'}
+    payload = {
+        'endpoint': 'v1/queryBalance',
+        'body': {},
+    }
+    res = requests.post('http://localhost:3889/api/telebirr/raw', headers=headers, json=payload)
+    print(res.json())
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```go
+    package main
+
+    import (
+        "bytes"
+        "encoding/json"
+        "net/http"
+    )
+
+    func main() {
+        payload := map[string]any{
+            "endpoint": "v1/queryBalance",
+            "body":     map[string]any{},
+        }
+        body, _ := json.Marshal(payload)
+        req, _ := http.NewRequest("POST", "http://localhost:3889/api/telebirr/raw", bytes.NewBuffer(body))
+        req.Header.Set("Authorization", "Bearer bgd_live_...")
+        req.Header.Set("Content-Type", "application/json")
+        client := &http.Client{}
+        client.Do(req)
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+### Request Parameters (`POST /api/telebirr/raw`)
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `endpoint` | `string` | Yes | | Upstream AppCube gateway path starting with `v1/` (max 120 characters) |
+| `body` | `object` | No | `{}` | JSON fields placed inside the upstream request body |
+
+---
+
+## Response
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `success` | `boolean` | `true` when the upstream gateway returned a non-error payload |
+| `status` | `number` | HTTP status code (`200`) |
+| `code` | `string` | Upstream status/response code when present, otherwise `"OK"` |
+| `message` | `string` | Upstream status message when present, otherwise `"ok"` |
+| `data` | `any` | Unmodified JSON response body returned by the upstream gateway |
+
+## Status Codes
+
+| Status | Code | Description |
+| --- | --- | --- |
+| `200 OK` | `OK` | Upstream gateway returned a successful response |
+| `400 Bad Request` | `INVALID_ENDPOINT` | `body.endpoint` is missing or not a string |
+| `400 Bad Request` | `BAD_ENDPOINT` | `endpoint` must start with `v1/` and pass length/traversal validation |
+| `400 Bad Request` | `BAD_METHOD` | `method` is not one of `GET`, `POST`, `PUT`, `DELETE`, or `PATCH` (`/api/cbe/raw`) |
+| `400 Bad Request` | `PROVIDER_MISMATCH` | Caller token belongs to the other bank provider |
+| `401 Unauthorized` | `AUTH_REQUIRED` / `UNAUTHORIZED` | Missing or invalid Bearer token |
+| `401 Unauthorized` | `ACCOUNT_NOT_LINKED` | Caller token is not bound to an active session for this bank |
+| `403 Forbidden` | `SCOPE_REQUIRED` | Caller token does not have the `raw` scope |
+| `429 Too Many Requests` | `RATE_LIMIT_EXCEEDED` | Per-minute API call quota exceeded |
+| `502 Bad Gateway` | `UPSTREAM_ERROR` / `UPSTREAM_NON_JSON` | Upstream gateway returned an error or non-JSON body |
+| `504 Gateway Timeout` | `UPSTREAM_TIMEOUT` | Upstream gateway did not reply within the timeout window |

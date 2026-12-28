@@ -15,7 +15,7 @@ function readPackageVersion() {
       return parsed.version.trim()
     }
   } catch {}
-  return "0.1.0-beta.1"
+  return "0.1.0-beta.2"
 }
 
 export const APP_VERSION = readPackageVersion()

@@ -35,7 +35,7 @@ Every route enforces specific scope requirements:
 - `send`: Outgoing P2P transfers and internal CBE transfers.
 - `receive`: Payment requests and polling.
 - `bank`: Interbank transfers and EthSwitch recipient verification.
-- `raw`: Gateway pass-through for custom AppCube `v1/*` requests (when explicitly granted).
+- `raw`: Gateway pass-through for custom Telebirr AppCube (`/api/telebirr/raw`) and CBE mobile banking (`/api/cbe/raw`) `v1/*` requests. Omitted from default `Full access` presets and default HTTP signups unless explicitly granted.
 
 ---
 

@@ -107,7 +107,8 @@ Top-level JSON envelope returned by every API response.
 | 400 | `INVALID_FIELD_*` | A required body/path field is missing or malformed (`INVALID_OTP`, `INVALID_TOKEN`, `INVALID_BANK`, `INVALID_ACCOUNT`, `INVALID_ID`, `INVALID_ENDPOINT`) |
 | 400 | `BAD_JSON` / `BAD_URL` | Malformed request body / URL |
 | 400 | `ENCRYPT_ERROR` | Field too large for the RSA envelope (check the value) |
-| 400 | `BAD_ENDPOINT` | `raw` endpoint must match `/^v1/` |
+| 400 | `BAD_ENDPOINT` | `raw` endpoint must start with `v1/` without scheme or path traversal |
+| 400 | `BAD_METHOD` | `raw` HTTP method must be `GET`, `POST`, `PUT`, `DELETE`, or `PATCH` (`/api/cbe/raw`) |
 | 400 | `WALLET_PIN_UNAVAILABLE` | Stored encrypted PIN could not be decrypted: missing/wrong caller token, wrong/rotated `BERGD_WALLET_SECRET`, or corrupted ciphertext |
 | 400 | `PROVIDER_MISMATCH` | Caller token is bound to a different provider than the endpoint or transaction reference |
 | 401 | `AUTH_REQUIRED` | Authentication required on protected `/api/*` routes: provide `Authorization: Bearer bgd_...` or `X-Caller-Token` |
@@ -345,7 +346,7 @@ This object represents verified bank account credentials linked to an API caller
 | `phone` | String | Masked phone number of the authenticated account. |
 | `accountNumber` | String | *Optional*. Primary CBE account number when linked via CBE. |
 | `pinStored` | Boolean | *Optional*. True if a Telebirr wallet PIN was encrypted at rest with AES-256-GCM. |
-| `scopes` | Array of String | Authorized permission scopes assigned to this token (`"read"`, `"send"`, `"receive"`, `"bank"`). |
+| `scopes` | Array of String | Authorized permission scopes assigned to this token (`"read"`, `"send"`, `"receive"`, `"bank"`, `"raw"`). |
 
 ---
 

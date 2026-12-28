@@ -704,6 +704,7 @@ const ENDPOINT_CATALOG = {
     "POST   /api/cbe/transfers/internal          A2A internal transfer",
     "POST   /api/cbe/transfers/external          EthSwitch interbank transfer",
     "GET    /api/cbe/receipt/:id                 Public transaction receipt verification",
+    "POST   /api/cbe/raw                         Raw CBE mobile gateway pass-through",
   ],
 }
 
